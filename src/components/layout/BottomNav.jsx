@@ -69,7 +69,7 @@ const NavItem = ({ to, icon, label, count = 0, isActive }) => (
   </Link>
 );
 
-const BottomNav = ({ cartCount = 0, wishlistCount = 0 }) => {
+const BottomNav = ({ cartCount = 0, wishlistCount = 0, spacer = true }) => {
   const { pathname } = useLocation();
 
   const items = [
@@ -82,7 +82,7 @@ const BottomNav = ({ cartCount = 0, wishlistCount = 0 }) => {
   return (
     <>
       {/* Spacer so page content isn't hidden behind the floating nav */}
-      <div className="md:hidden h-[calc(5.5rem+env(safe-area-inset-bottom))]" aria-hidden="true" />
+      {spacer && <div className="md:hidden h-[calc(5.5rem+env(safe-area-inset-bottom))]" aria-hidden="true" />}
 
       {/* Bottom Navigation - Mobile Only */}
       <nav

@@ -40,6 +40,10 @@ function CustomerLayout() {
   const { wishlistCount } = useWishlist();
   const location = useLocation();
 
+  // Focused pages (finishing a purchase or signing in) don't need the footer
+  const { pathname } = location;
+  const showFooter = !(pathname === '/checkout' || pathname === '/auth' || pathname.startsWith('/order-success'));
+
   return (
     <div className="min-h-screen flex flex-col">
       <Header
@@ -67,8 +71,9 @@ function CustomerLayout() {
           <Route path="/auth" element={<Auth />} />
         </Routes>
       </motion.main>
-      <Footer />
-      <BottomNav cartCount={cartCount} wishlistCount={wishlistCount} />
+      {showFooter && <Footer />}
+      {/* With the footer showing, it leaves room for the mobile nav itself (keeps its dark background to the bottom) */}
+      <BottomNav cartCount={cartCount} wishlistCount={wishlistCount} spacer={!showFooter} />
     </div>
   );
 }
