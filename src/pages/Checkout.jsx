@@ -1,6 +1,6 @@
 import React, { useState } from 'react';
 import { useNavigate } from 'react-router-dom';
-import { collection, addDoc, doc, runTransaction } from 'firebase/firestore';
+import { collection, doc, runTransaction } from 'firebase/firestore';
 import { db } from '../lib/firebase';
 import { useCart } from '../hooks/useCart';
 import { useAuth } from '../hooks/useAuth';
@@ -10,11 +10,25 @@ import PhoneInput from '../components/PhoneInput';
 import CartItem from '../components/cart/CartItem';
 import { formatNigerianPhone, isValidNigerianPhone } from '../utils/whatsapp';
 import { useDocumentTitle } from '../hooks/useDocumentTitle';
+import { rememberGuestOrder } from '../utils/guestOrders';
+import { formatNaira } from '../utils/format';
+
+// Matches the limit in firestore.rules (each product + size + colour is one line)
+const MAX_LINES_PER_ORDER = 10;
+
+// Thrown inside the checkout transaction when the cart is out of date
+class CheckoutProblem extends Error {
+  constructor(problems, products) {
+    super(problems.join('; '));
+    this.problems = problems;
+    this.products = products;
+  }
+}
 
 const Checkout = () => {
   useDocumentTitle('Checkout');
   const navigate = useNavigate();
-  const { cart, cartTotal, clearCart } = useCart();
+  const { cart, cartTotal, clearCart, refreshCartItems } = useCart();
   const { user } = useAuth();
   const toast = useToast();
 
@@ -62,71 +76,103 @@ const Checkout = () => {
       return;
     }
 
+    if (cart.length > MAX_LINES_PER_ORDER) {
+      toast.error(`Orders can include up to ${MAX_LINES_PER_ORDER} different items. Please split your order.`);
+      return;
+    }
+    const productIds = [...new Set(cart.map((item) => item.id))];
+
     setLoading(true);
 
     try {
       // Format phone number
       const formattedPhone = formatNigerianPhone(formData.phone);
+      const orderRef = doc(collection(db, 'orders'));
+      const now = new Date().toISOString();
 
-      // Prepare order data
-      const orderData = {
-        customerId: user?.uid || null,
-        customerName: formData.name,
-        customerPhone: formattedPhone,
-        items: cart.map(item => ({
+      // One transaction: re-check live prices and stock, create the order and lower stock together.
+      // The security rules only allow stock to drop as part of a genuine new order like this.
+      const order = await runTransaction(db, async (transaction) => {
+        const snaps = await Promise.all(productIds.map((id) => transaction.get(doc(db, 'products', id))));
+        const products = Object.fromEntries(snaps.map((snap) => [snap.id, snap.exists() ? snap.data() : null]));
+
+        // Total quantity wanted per product + size (the same size can be in the cart in two colours)
+        const wanted = {};
+        cart.forEach((item) => {
+          const key = `${item.id}|${item.selectedSize}`;
+          wanted[key] = (wanted[key] || 0) + item.quantity;
+        });
+
+        const problems = [];
+        cart.forEach((item) => {
+          const product = products[item.id];
+          if (!product) {
+            problems.push(`${item.name} is no longer available`);
+            return;
+          }
+          const stock = product.sizes?.find((s) => s.size === item.selectedSize)?.stock ?? 0;
+          const key = `${item.id}|${item.selectedSize}`;
+          if (wanted[key] > stock) {
+            problems.push(
+              stock === 0
+                ? `${item.name} (size ${item.selectedSize}) just sold out`
+                : `Only ${stock} of ${item.name} (size ${item.selectedSize}) left`
+            );
+            wanted[key] = 0; // report once per product + size
+          }
+          if (product.price !== item.price) {
+            problems.push(`${item.name} is now ${formatNaira(product.price)}`);
+          }
+        });
+
+        if (problems.length > 0) {
+          throw new CheckoutProblem(problems, products);
+        }
+
+        const items = cart.map((item) => ({
           productId: item.id,
           name: item.name,
           size: item.selectedSize,
           color: item.selectedColor || '',
           quantity: item.quantity,
-          price: item.price,
+          price: products[item.id].price,
           image: item.image || ''
-        })),
-        totalPrice: cartTotal,
-        status: 'confirmed',
-        createdAt: new Date().toISOString(),
-        updatedAt: new Date().toISOString()
-      };
+        }));
+        const totalPrice = items.reduce((sum, item) => sum + item.price * item.quantity, 0);
 
-      // Save order to Firestore
-      const docRef = await addDoc(collection(db, 'orders'), orderData);
+        transaction.set(orderRef, {
+          customerId: user?.uid || null,
+          customerName: formData.name.trim(),
+          customerPhone: formattedPhone,
+          items,
+          totalPrice,
+          status: 'confirmed',
+          createdAt: now,
+          updatedAt: now
+        });
 
-      // Reduce stock for each item. A transaction re-reads the latest stock, so two
-      // orders placed at the same moment can't overwrite each other's change.
-      for (const item of cart) {
-        try {
-          const productRef = doc(db, 'products', item.id);
-          await runTransaction(db, async (transaction) => {
-            const productSnap = await transaction.get(productRef);
-            if (!productSnap.exists()) return;
-
-            const updatedSizes = (productSnap.data().sizes || []).map((s) =>
-              s.size === item.selectedSize
-                ? { ...s, stock: Math.max(0, s.stock - item.quantity) }
-                : s
-            );
-
-            transaction.update(productRef, { sizes: updatedSizes });
+        productIds.forEach((id) => {
+          const sizes = products[id].sizes.map((s) => {
+            const qty = cart
+              .filter((item) => item.id === id && item.selectedSize === s.size)
+              .reduce((sum, item) => sum + item.quantity, 0);
+            return qty ? { ...s, stock: s.stock - qty } : s;
           });
-        } catch (stockError) {
-          console.error('Error updating stock for product:', item.id, stockError);
-          // Continue with other items even if one fails
-        }
-      }
+          transaction.update(doc(db, 'products', id), { sizes, lastOrderId: orderRef.id });
+        });
+
+        return { items, totalPrice };
+      });
+
+      if (!user) rememberGuestOrder(orderRef.id);
 
       // Build WhatsApp URL
       const whatsappData = {
-        orderId: docRef.id,
-        customerName: formData.name,
+        orderId: orderRef.id,
+        customerName: formData.name.trim(),
         customerPhone: formattedPhone,
-        items: cart.map(item => ({
-          name: item.name,
-          size: item.selectedSize,
-          color: item.selectedColor || '',
-          quantity: item.quantity,
-          price: item.price
-        })),
-        totalPrice: cartTotal
+        items: order.items,
+        totalPrice: order.totalPrice
       };
 
       const storeWhatsApp = '2348052465801';
@@ -163,15 +209,22 @@ Order placed on ${new Date().toLocaleString('en-NG', {
       clearCart();
 
       // Redirect to success page with WhatsApp link
-      navigate(`/order-success/${docRef.id}`, { 
+      navigate(`/order-success/${orderRef.id}`, { 
         state: { whatsappURL } 
       });
 
       // Show success message
       toast.success('Order placed successfully!');
     } catch (error) {
-      console.error('Error placing order:', error);
-      toast.error('Failed to place order. Please try again.');
+      if (error instanceof CheckoutProblem) {
+        // Update the cart with the latest prices/stock so the shopper can review and try again
+        refreshCartItems(error.products);
+        error.problems.forEach((problem) => toast.error(problem));
+        toast.info('Your cart has been updated. Please review it and place your order again.');
+      } else {
+        console.error('Error placing order:', error);
+        toast.error('Failed to place order. Please try again.');
+      }
     } finally {
       setLoading(false);
     }

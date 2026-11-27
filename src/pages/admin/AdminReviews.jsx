@@ -3,6 +3,7 @@ import { collection, getDocs, doc, deleteDoc,} from 'firebase/firestore';
 import { db } from '../../lib/firebase';
 import { useToast } from '../../components/ui';
 import ConfirmModal from '../../components/ui/ConfirmModal';
+import { recalcAllRatings, recalcProductRating } from '../../utils/ratings';
 
 const AdminReviews = () => {
   const [reviews, setReviews] = useState([]);
@@ -13,6 +14,7 @@ const AdminReviews = () => {
     reviewId: null
   });
   const [deleting, setDeleting] = useState(false);
+  const [recalculating, setRecalculating] = useState(false);
   const toast = useToast();
 
   useEffect(() => {
@@ -38,8 +40,18 @@ const AdminReviews = () => {
   const handleDeleteReview = async () => {
     setDeleting(true);
     try {
+      const deleted = reviews.find(r => r.id === confirmModal.reviewId);
       await deleteDoc(doc(db, 'reviews', confirmModal.reviewId));
       setReviews(reviews.filter(r => r.id !== confirmModal.reviewId));
+      // Keep the product's star rating in step with its remaining reviews
+      if (deleted?.productId) {
+        try {
+          await recalcProductRating(deleted.productId);
+        } catch (ratingError) {
+          console.error('Review deleted, but updating the product rating failed:', ratingError);
+          toast.error('Review deleted, but the product rating could not be updated. Use "Recalculate ratings".');
+        }
+      }
       toast.success('Review deleted successfully');
       setConfirmModal({ isOpen: false, reviewId: null });
     } catch (error) {
@@ -47,6 +59,19 @@ const AdminReviews = () => {
       toast.error('Failed to delete review');
     } finally {
       setDeleting(false);
+    }
+  };
+
+  const handleRecalculate = async () => {
+    setRecalculating(true);
+    try {
+      const count = await recalcAllRatings();
+      toast.success(`Ratings recalculated for ${count} products`);
+    } catch (error) {
+      console.error('Error recalculating ratings:', error);
+      toast.error('Failed to recalculate ratings');
+    } finally {
+      setRecalculating(false);
     }
   };
 
@@ -75,6 +100,15 @@ const AdminReviews = () => {
           <h1 className="font-serif text-3xl font-semibold mb-2">Reviews</h1>
           <p className="text-stone-600">{filteredReviews.length} of {reviews.length} reviews</p>
         </div>
+        <button
+          type="button"
+          onClick={handleRecalculate}
+          disabled={recalculating}
+          title="Recompute every product's star rating and review count from its reviews"
+          className="self-start rounded-full border border-stone-300 px-4 py-2 text-sm transition-colors hover:border-stone-900 disabled:opacity-50 md:self-auto"
+        >
+          {recalculating ? 'Recalculating…' : 'Recalculate ratings'}
+        </button>
       </div>
 
       {/* Search Bar */}

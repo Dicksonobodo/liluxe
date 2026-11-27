@@ -6,6 +6,7 @@ import { Button, Input, Badge } from '../components/ui';
 import { useToast } from '../components/ui';
 import { useAuth } from '../hooks/useAuth';
 import { useDocumentTitle } from '../hooks/useDocumentTitle';
+import { getGuestOrderIds } from '../utils/guestOrders';
 
 const OrderTracking = () => {
   useDocumentTitle('Track Order');
@@ -18,15 +19,31 @@ const OrderTracking = () => {
 
   const sortNewestFirst = (list) => [...list].sort((a, b) => new Date(b.createdAt) - new Date(a.createdAt));
 
-  // Signed-in customers see their own orders straight away
+  // Show orders straight away: signed-in customers' own orders, plus any placed on this device as a guest
   useEffect(() => {
-    if (!user?.uid) return;
     let active = true;
+    const guestIds = getGuestOrderIds();
+    if (!user?.uid && guestIds.length === 0) return;
 
-    getDocs(query(collection(db, 'orders'), where('customerId', '==', user.uid)))
-      .then((snapshot) => {
+    const loadMine = user?.uid
+      ? getDocs(query(collection(db, 'orders'), where('customerId', '==', user.uid))).then((snapshot) =>
+          snapshot.docs.map((d) => ({ id: d.id, ...d.data() }))
+        )
+      : Promise.resolve([]);
+
+    const loadGuest = Promise.all(
+      guestIds.map((id) =>
+        getDoc(doc(db, 'orders', id))
+          .then((snap) => (snap.exists() ? { id: snap.id, ...snap.data() } : null))
+          .catch(() => null)
+      )
+    ).then((list) => list.filter(Boolean));
+
+    Promise.all([loadMine, loadGuest])
+      .then(([mine, guest]) => {
         if (!active) return;
-        setOrders(sortNewestFirst(snapshot.docs.map((d) => ({ id: d.id, ...d.data() }))));
+        const byId = new Map([...guest, ...mine].map((o) => [o.id, o]));
+        setOrders(sortNewestFirst([...byId.values()]));
         setSearched(true);
       })
       .catch((error) => {
@@ -87,8 +104,8 @@ const OrderTracking = () => {
         </h1>
         <p className="text-stone-600 mb-6">
           {user
-            ? 'Orders placed while signed in appear below.'
-            : 'Enter the order ID from your WhatsApp confirmation message.'}
+            ? 'Your orders appear below.'
+            : 'Orders placed on this device appear below. Ordered elsewhere? Enter the order ID from your WhatsApp confirmation.'}
         </p>
 
         {!user && (
@@ -146,7 +163,7 @@ const OrderTracking = () => {
               </svg>
               <h3 className="font-serif text-2xl mb-2">No orders found</h3>
               <p className="text-stone-600 mb-6">
-                Orders you place while signed in will show up here.
+                Orders you place will show up here.
               </p>
             </div>
           ) : (

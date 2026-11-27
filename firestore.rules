@@ -3,6 +3,14 @@ rules_version = '2';
 // Firestore security rules for LILUXE STORE.
 // These are NOT deployed automatically: paste them into
 // Firebase Console → Firestore Database → Rules, then click Publish.
+//
+// How shoppers are kept honest without a server:
+//  - Orders: every item's price is checked against the real product price, and the total must add up.
+//  - Stock:  can only go DOWN, and only in the same save that creates a brand-new order
+//            containing that product (by no more than the order's quantity).
+//  - Ratings: can only change in the same save that creates a brand-new review for that product,
+//            and the new totals must add up.
+// Limits that follow from this: max 10 items per order (product + size + colour), max 12 sizes per product.
 service cloud.firestore {
   match /databases/{database}/documents {
 
@@ -25,6 +33,18 @@ service cloud.firestore {
       return request.resource.data.diff(resource.data).affectedKeys();
     }
 
+    function orderPath(orderId) {
+      return /databases/$(database)/documents/orders/$(orderId);
+    }
+
+    function reviewPath(reviewId) {
+      return /databases/$(database)/documents/reviews/$(reviewId);
+    }
+
+    function productPath(productId) {
+      return /databases/$(database)/documents/products/$(productId);
+    }
+
     // ---------- Users ----------
     // Holds name, email, role and wishlist. Only the owner (or an admin) can see it.
     match /users/{userId} {
@@ -37,46 +57,112 @@ service cloud.firestore {
       allow delete: if isAdmin();
     }
 
+    // ---------- Order item helpers (fixed slots: rules have no loops) ----------
+    function itemIsValid(items, i) {
+      return i >= items.size() || (
+        items[i].productId is string &&
+        items[i].size is string &&
+        items[i].quantity is int &&
+        items[i].quantity >= 1 &&
+        items[i].quantity <= 20 &&
+        items[i].price is number &&
+        items[i].price == get(productPath(items[i].productId)).data.price
+      );
+    }
+
+    function lineTotal(items, i) {
+      return i < items.size() ? items[i].price * items[i].quantity : 0;
+    }
+
+    function itemQuantity(items, i) {
+      return i < items.size() ? items[i].quantity : 0;
+    }
+
+    function itemIsProduct(items, i, productId) {
+      return i < items.size() && items[i].productId == productId;
+    }
+
+    function orderTotal(items) {
+      return lineTotal(items, 0) + lineTotal(items, 1) + lineTotal(items, 2) + lineTotal(items, 3) +
+        lineTotal(items, 4) + lineTotal(items, 5) + lineTotal(items, 6) + lineTotal(items, 7) +
+        lineTotal(items, 8) + lineTotal(items, 9);
+    }
+
+    function orderQuantity(items) {
+      return itemQuantity(items, 0) + itemQuantity(items, 1) + itemQuantity(items, 2) + itemQuantity(items, 3) +
+        itemQuantity(items, 4) + itemQuantity(items, 5) + itemQuantity(items, 6) + itemQuantity(items, 7) +
+        itemQuantity(items, 8) + itemQuantity(items, 9);
+    }
+
+    function orderContains(items, productId) {
+      return itemIsProduct(items, 0, productId) || itemIsProduct(items, 1, productId) ||
+        itemIsProduct(items, 2, productId) || itemIsProduct(items, 3, productId) ||
+        itemIsProduct(items, 4, productId) || itemIsProduct(items, 5, productId) ||
+        itemIsProduct(items, 6, productId) || itemIsProduct(items, 7, productId) ||
+        itemIsProduct(items, 8, productId) || itemIsProduct(items, 9, productId);
+    }
+
     // ---------- Products ----------
-    // Checkout lowers stock from the shopper's browser (guests included), so non-admins may
-    // change ONLY the stock numbers, and only downwards. Checked for up to 12 sizes per product.
-    function stockOnlyDecreases(i) {
+    // One size slot: only its stock may change, it can't go up or below zero,
+    // and it can't drop by more than the whole order's quantity.
+    function sizeSlotOk(i, maxDrop) {
       let before = resource.data.sizes;
       let after = request.resource.data.sizes;
       return i >= after.size() || (
         after[i].diff(before[i]).affectedKeys().hasOnly(['stock']) &&
         after[i].stock is number &&
         after[i].stock >= 0 &&
-        after[i].stock <= before[i].stock
+        after[i].stock <= before[i].stock &&
+        before[i].stock - after[i].stock <= maxDrop
       );
     }
 
-    function isStockDecrease() {
-      return changedKeys().hasOnly(['sizes']) &&
+    function isCheckoutStockUpdate(productId) {
+      let orderId = request.resource.data.lastOrderId;
+      let order = getAfter(orderPath(orderId)).data;
+      let maxDrop = orderQuantity(order.items);
+      return changedKeys().hasOnly(['sizes', 'lastOrderId']) &&
+        orderId is string &&
+        !exists(orderPath(orderId)) &&            // the order didn't exist before this save...
+        existsAfter(orderPath(orderId)) &&        // ...and is being created in it
+        orderContains(order.items, productId) &&
         request.resource.data.sizes is list &&
         request.resource.data.sizes.size() == resource.data.sizes.size() &&
         request.resource.data.sizes.size() <= 12 &&
-        stockOnlyDecreases(0) && stockOnlyDecreases(1) && stockOnlyDecreases(2) &&
-        stockOnlyDecreases(3) && stockOnlyDecreases(4) && stockOnlyDecreases(5) &&
-        stockOnlyDecreases(6) && stockOnlyDecreases(7) && stockOnlyDecreases(8) &&
-        stockOnlyDecreases(9) && stockOnlyDecreases(10) && stockOnlyDecreases(11);
+        sizeSlotOk(0, maxDrop) && sizeSlotOk(1, maxDrop) && sizeSlotOk(2, maxDrop) &&
+        sizeSlotOk(3, maxDrop) && sizeSlotOk(4, maxDrop) && sizeSlotOk(5, maxDrop) &&
+        sizeSlotOk(6, maxDrop) && sizeSlotOk(7, maxDrop) && sizeSlotOk(8, maxDrop) &&
+        sizeSlotOk(9, maxDrop) && sizeSlotOk(10, maxDrop) && sizeSlotOk(11, maxDrop);
     }
 
-    // After posting a review, the reviewer's browser refreshes the product's rating summary
-    function isRatingRefresh() {
+    // A new review adds exactly one rating to the product's totals
+    function isNewReviewRatingUpdate(productId) {
+      let reviewId = request.resource.data.lastReviewId;
+      let review = getAfter(reviewPath(reviewId)).data;
+      let oldCount = resource.data.get('reviewCount', 0);
+      let oldTotal = resource.data.get('ratingTotal', resource.data.get('averageRating', 0) * oldCount);
+      let newCount = request.resource.data.reviewCount;
+      let newTotal = request.resource.data.ratingTotal;
       return isSignedIn() &&
-        changedKeys().hasOnly(['averageRating', 'reviewCount']) &&
+        changedKeys().hasOnly(['averageRating', 'reviewCount', 'ratingTotal', 'lastReviewId']) &&
+        reviewId is string &&
+        !exists(reviewPath(reviewId)) &&
+        existsAfter(reviewPath(reviewId)) &&
+        review.productId == productId &&
+        review.userId == request.auth.uid &&
+        newCount == oldCount + 1 &&
+        newTotal is number &&
+        math.abs(newTotal - (oldTotal + review.rating)) < 0.01 &&
         request.resource.data.averageRating is number &&
-        request.resource.data.averageRating >= 0 &&
-        request.resource.data.averageRating <= 5 &&
-        request.resource.data.reviewCount is int &&
-        request.resource.data.reviewCount >= 0;
+        math.abs(request.resource.data.averageRating - newTotal / newCount) <= 0.051;
     }
 
     match /products/{productId} {
       allow read: if true;
       allow create, delete: if isAdmin();
-      allow update: if isAdmin() || isStockDecrease() || isRatingRefresh();
+      allow update: if isAdmin() ||
+        isCheckoutStockUpdate(productId) ||
+        isNewReviewRatingUpdate(productId);
     }
 
     // ---------- Orders ----------
@@ -91,8 +177,22 @@ service cloud.firestore {
         (order.customerId == null || (isSignedIn() && order.customerId == request.auth.uid)) &&
         order.customerName is string && order.customerName.size() > 0 && order.customerName.size() <= 100 &&
         order.customerPhone is string && order.customerPhone.size() <= 20 &&
-        order.items is list && order.items.size() > 0 && order.items.size() <= 50 &&
-        order.totalPrice is number && order.totalPrice > 0;
+        order.items is list && order.items.size() > 0 && order.items.size() <= 10 &&
+        itemIsValid(order.items, 0) && itemIsValid(order.items, 1) && itemIsValid(order.items, 2) &&
+        itemIsValid(order.items, 3) && itemIsValid(order.items, 4) && itemIsValid(order.items, 5) &&
+        itemIsValid(order.items, 6) && itemIsValid(order.items, 7) && itemIsValid(order.items, 8) &&
+        itemIsValid(order.items, 9) &&
+        order.totalPrice is number &&
+        order.totalPrice > 0 &&
+        math.abs(order.totalPrice - orderTotal(order.items)) < 0.01;
+    }
+
+    // A signed-in customer attaches an order they placed as a guest (they must know its ID)
+    function isGuestOrderClaim() {
+      return isSignedIn() &&
+        resource.data.customerId == null &&
+        changedKeys().hasOnly(['customerId']) &&
+        request.resource.data.customerId == request.auth.uid;
     }
 
     match /orders/{orderId} {
@@ -101,10 +201,11 @@ service cloud.firestore {
       allow get: if true;
       // Listing orders: admins see all, signed-in customers only their own
       allow list: if isAdmin() || (isSignedIn() && resource.data.customerId == request.auth.uid);
-      // Anyone can place an order (guest checkout), but it must look like a real new order
+      // Anyone can place an order (guest checkout), but prices and total must be genuine
       allow create: if isValidNewOrder();
-      // Only admins change status or remove orders
-      allow update, delete: if isAdmin();
+      // Admins change status; customers can only attach their own guest orders to their account
+      allow update: if isAdmin() || isGuestOrderClaim();
+      allow delete: if isAdmin();
     }
 
     // ---------- Reviews ----------
@@ -116,16 +217,18 @@ service cloud.firestore {
 
     match /reviews/{reviewId} {
       allow read: if true;
+      // One review per person per product: the review's ID must be "<productId>_<userId>"
       allow create: if isSignedIn() &&
         request.resource.data.userId == request.auth.uid &&
         request.resource.data.productId is string &&
+        reviewId == request.resource.data.productId + '_' + request.auth.uid &&
         isValidReviewContent();
       allow update: if isSignedIn() &&
         resource.data.userId == request.auth.uid &&
-        !changedKeys().hasAny(['userId', 'productId']) &&
+        !changedKeys().hasAny(['userId', 'productId', 'rating']) &&
         isValidReviewContent();
-      allow delete: if isSignedIn() &&
-        (resource.data.userId == request.auth.uid || isAdmin());
+      // Only admins delete reviews (the admin panel then recalculates the product's rating)
+      allow delete: if isAdmin();
     }
 
     // ---------- Settings ----------

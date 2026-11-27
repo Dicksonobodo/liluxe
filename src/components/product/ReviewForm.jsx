@@ -1,9 +1,11 @@
 import React, { useState } from 'react';
-import { collection, addDoc, doc, updateDoc, query, where, getDocs } from 'firebase/firestore';
+import { collection, doc, query, where, getDocs, runTransaction } from 'firebase/firestore';
 import { db } from '../../lib/firebase';
 import { useAuth } from '../../hooks/useAuth';
 import { Button, Input } from '../ui';
 import { useToast } from '../ui';
+
+class AlreadyReviewedError extends Error {}
 
 const ReviewForm = ({ productId, onReviewSubmitted }) => {
   const { user } = useAuth();
@@ -48,56 +50,56 @@ const ReviewForm = ({ productId, onReviewSubmitted }) => {
         return;
       }
 
-      // Add review
-      await addDoc(collection(db, 'reviews'), {
-        productId,
-        userId: user.uid,
-        userName: user.name || user.email,
-        rating,
-        comment: comment.trim(),
-        createdAt: new Date().toISOString()
-      });
+      // Save the review and add it to the product's rating totals in one transaction.
+      // The review ID "<productId>_<userId>" means one review per person per product.
+      const reviewRef = doc(db, 'reviews', `${productId}_${user.uid}`);
+      const productRef = doc(db, 'products', productId);
 
-      // Update product rating. The review is already saved, so a failure here
-      // shouldn't tell the customer their review failed.
-      try {
-        await updateProductRating(productId);
-      } catch (ratingError) {
-        console.error('Review saved, but refreshing the product rating failed:', ratingError);
-      }
+      await runTransaction(db, async (transaction) => {
+        const [existing, productSnap] = await Promise.all([transaction.get(reviewRef), transaction.get(productRef)]);
+        if (existing.exists()) throw new AlreadyReviewedError();
+        if (!productSnap.exists()) throw new Error('Product not found');
+
+        const product = productSnap.data();
+        const oldCount = product.reviewCount || 0;
+        // Same formula as firestore.rules uses for products created before ratingTotal existed
+        const oldTotal = product.ratingTotal ?? (product.averageRating || 0) * oldCount;
+        const reviewCount = oldCount + 1;
+        const ratingTotal = oldTotal + rating;
+
+        transaction.set(reviewRef, {
+          productId,
+          userId: user.uid,
+          userName: user.name || user.email,
+          rating,
+          comment: comment.trim(),
+          createdAt: new Date().toISOString()
+        });
+        transaction.update(productRef, {
+          reviewCount,
+          ratingTotal,
+          averageRating: Math.round((ratingTotal / reviewCount) * 10) / 10,
+          lastReviewId: reviewRef.id
+        });
+      });
 
       toast.success('Review submitted successfully!');
       setRating(0);
       setComment('');
-      
+
       if (onReviewSubmitted) {
         onReviewSubmitted();
       }
     } catch (error) {
-      console.error('Error submitting review:', error);
-      toast.error('Failed to submit review');
+      if (error instanceof AlreadyReviewedError) {
+        toast.error('You have already reviewed this product');
+      } else {
+        console.error('Error submitting review:', error);
+        toast.error('Failed to submit review');
+      }
     } finally {
       setSubmitting(false);
     }
-  };
-
-  const updateProductRating = async (productId) => {
-    // Get all reviews for this product
-    const reviewsQuery = query(
-      collection(db, 'reviews'),
-      where('productId', '==', productId)
-    );
-    const reviewsSnapshot = await getDocs(reviewsQuery);
-
-    const reviews = reviewsSnapshot.docs.map(doc => doc.data());
-    const totalRating = reviews.reduce((sum, review) => sum + review.rating, 0);
-    const averageRating = totalRating / reviews.length;
-
-    // Update product
-    await updateDoc(doc(db, 'products', productId), {
-      averageRating: Number(averageRating.toFixed(1)),
-      reviewCount: reviews.length
-    });
   };
 
   return (

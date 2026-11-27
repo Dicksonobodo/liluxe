@@ -9,6 +9,7 @@ import {
 import { doc, getDoc, setDoc } from 'firebase/firestore';
 import { auth, googleProvider, db } from '../lib/firebase';
 import { AuthContext } from './AuthContext';
+import { claimGuestOrders } from '../utils/guestOrders';
 
 const AuthProvider = ({ children }) => {
   const [user, setUser] = useState(null);
@@ -18,6 +19,9 @@ const AuthProvider = ({ children }) => {
   useEffect(() => {
     const unsubscribe = onAuthStateChanged(auth, async (firebaseUser) => {
       if (firebaseUser) {
+        // Attach any orders placed on this device while signed out (runs in the background)
+        claimGuestOrders(firebaseUser.uid).catch((error) => console.error('Claiming guest orders failed:', error));
+
         // Get user data from Firestore
         const userDoc = await getDoc(doc(db, 'users', firebaseUser.uid));
         

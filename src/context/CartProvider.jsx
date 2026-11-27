@@ -89,6 +89,27 @@ const CartProvider = ({ children }) => {
   };
 
   // Clear entire cart
+  // Bring cart prices and stock limits up to date with fresh product data ({ [id]: product | null }).
+  // Items whose product no longer exists are removed.
+  const refreshCartItems = (productsById) => {
+    setCart(prevCart =>
+      prevCart
+        .filter(item => productsById[item.id] !== null)
+        .map(item => {
+          const product = productsById[item.id];
+          if (!product) return item;
+          const maxStock = product.sizes?.find(s => s.size === item.selectedSize)?.stock ?? 0;
+          return {
+            ...item,
+            price: product.price,
+            maxStock,
+            quantity: Math.max(1, Math.min(item.quantity, maxStock || 1))
+          };
+        })
+        .filter(item => item.maxStock > 0)
+    );
+  };
+
   const clearCart = () => {
     setCart([]);
   };
@@ -104,7 +125,8 @@ const CartProvider = ({ children }) => {
     addToCart,
     removeFromCart,
     updateQuantity,
-    clearCart
+    clearCart,
+    refreshCartItems
   };
 
   return <CartContext.Provider value={value}>{children}</CartContext.Provider>;
