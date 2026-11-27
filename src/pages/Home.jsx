@@ -1,4 +1,4 @@
-import React from 'react';
+import React, { useCallback, useState } from 'react';
 import { Link } from 'react-router-dom';
 import { motion } from 'framer-motion';
 import ProductGrid from '../components/product/ProductGrid';
@@ -6,6 +6,68 @@ import { useProducts } from '../hooks/useProducts';
 import { Button } from '../components/ui';
 import Reveal from '../components/ui/Reveal';
 import { fadeUp, stagger } from '../components/ui/motion';
+
+const CATEGORIES = [
+  { value: 'clothes', label: 'Clothes', tagline: 'Dresses, sets & everyday luxe' },
+  { value: 'bags', label: 'Bags', tagline: 'Totes, minis & evening bags' },
+  { value: 'shoes', label: 'Shoes', tagline: 'Heels, flats & slides' },
+];
+
+const CategoryCard = ({ category, image, count, index }) => {
+  const [loaded, setLoaded] = useState(false);
+
+  // Catches photos that were already cached and finished loading before React attached onLoad
+  const imgRef = useCallback((img) => {
+    if (img?.complete && img.naturalWidth > 0) setLoaded(true);
+  }, []);
+
+  return (
+    <Link
+      to={`/shop?category=${category.value}`}
+      className="group relative isolate block aspect-[3/4] w-[78%] flex-shrink-0 snap-center overflow-hidden rounded-3xl bg-stone-200 sm:w-[45%] md:w-auto"
+    >
+      {/* Photo */}
+      <img
+        ref={imgRef}
+        src={image}
+        alt=""
+        onLoad={() => setLoaded(true)}
+        onError={() => setLoaded(true)}
+        className={`absolute inset-0 h-full w-full object-cover transition-[opacity,transform] duration-[1200ms] ease-out group-hover:scale-105 ${
+          loaded ? 'scale-100 opacity-100' : 'scale-110 opacity-0'
+        }`}
+      />
+      {!loaded && <span className="absolute inset-0 animate-pulse bg-gradient-to-br from-stone-200 via-stone-300/60 to-stone-200" />}
+
+      {/* Readability gradient */}
+      <span className="absolute inset-0 bg-gradient-to-t from-stone-950/75 via-stone-950/15 to-transparent transition-opacity duration-500 group-hover:opacity-90" />
+
+      {/* Index + count */}
+      <span className="absolute inset-x-5 top-5 flex items-center justify-between text-white md:inset-x-6 md:top-6">
+        <span className="font-serif text-sm italic opacity-80">0{index + 1}</span>
+        {count !== null && count > 0 && (
+          <span className="rounded-full bg-white/15 px-3 py-1 text-[11px] font-medium tracking-wide backdrop-blur-md">
+            {count} piece{count !== 1 ? 's' : ''}
+          </span>
+        )}
+      </span>
+
+      {/* Title + action */}
+      <span className="absolute inset-x-5 bottom-5 flex items-end justify-between gap-4 text-white md:inset-x-6 md:bottom-6">
+        <span>
+          <span className="block font-serif text-3xl font-semibold leading-none md:text-4xl">{category.label}</span>
+          <span className="mt-2 block text-sm text-white/80">{category.tagline}</span>
+        </span>
+        <span className="flex h-11 w-11 flex-shrink-0 items-center justify-center rounded-full bg-white text-stone-900 shadow-lg transition-transform duration-500 ease-out group-hover:-rotate-45 group-active:scale-90">
+          <svg className="h-5 w-5" fill="none" viewBox="0 0 24 24" stroke="currentColor" strokeWidth={1.8} aria-hidden="true">
+            <path strokeLinecap="round" strokeLinejoin="round" d="M13.5 4.5 21 12m0 0-7.5 7.5M21 12H3" />
+          </svg>
+        </span>
+      </span>
+      <span className="sr-only">Shop {category.label}</span>
+    </Link>
+  );
+};
 
 const Home = () => {
   const { products, loading } = useProducts({ sortBy: 'newest' });
@@ -18,9 +80,6 @@ const Home = () => {
     shoes: "https://firebasestorage.googleapis.com/v0/b/liluxe-9c1b0.firebasestorage.app/o/categories%2Fhershoe.jpg?alt=media&token=c7d490a4-a265-42af-be39-52a08d030d51"
   };
 
-  // Category background images from Firebase Storage
-  // Replace these URLs with your actual Firebase Storage URLs
-  
 
   return (
     <div>
@@ -51,95 +110,30 @@ const Home = () => {
       </section>
 
       {/* Categories Section */}
-      <section className="max-w-screen-xl mx-auto px-4 md:px-6 py-16 md:py-24">
-        {/* Kept static: fading these in while their large images load left them blank on some phones */}
-        <div className="grid grid-cols-1 md:grid-cols-3 gap-6 md:gap-8">
-          {/* Clothes */}
-          <Link
-            to="/shop?category=clothes"
-            className="group relative h-96 overflow-hidden"
-          >
-            {/* Background Image */}
-            <img 
-              src={categoryImages.clothes}
-              alt="Clothes"
-              className="absolute inset-0 w-full h-full object-cover group-hover:scale-110 transition-transform duration-[1200ms] ease-out"
-            />
-            
-            {/* Gradient Overlay */}
-            <div className="absolute inset-0 bg-gradient-to-t from-stone-900/80 via-stone-900/40 to-transparent" />
-            
-            {/* Text */}
-            <div className="absolute inset-0 flex items-end p-8">
-              <div>
-                <h3 className="font-serif text-3xl md:text-4xl font-semibold text-white mb-2">
-                  Cloths
-                </h3>
-                <p className="text-white/90 text-sm uppercase tracking-wider">
-                  Explore Collection Here{' '}
-                  <span className="inline-block transition-transform duration-300 group-hover:translate-x-1.5">→</span>
-                </p>
-              </div>
-            </div>
+      <section className="mx-auto max-w-screen-xl py-16 md:px-6 md:py-24">
+        <Reveal className="mb-8 flex items-end justify-between gap-4 px-4 md:mb-12 md:px-0">
+          <div>
+            <p className="mb-2 text-[11px] font-medium uppercase tracking-[0.3em] text-stone-500">Shop by category</p>
+            <h2 className="font-serif text-3xl font-semibold md:text-4xl">Find your piece</h2>
+          </div>
+          <Link to="/shop" className="pb-1 text-sm text-stone-600 underline-offset-4 hover:text-stone-900 hover:underline">
+            View all
           </Link>
+        </Reveal>
 
-          {/* Bags */}
-          <Link
-            to="/shop?category=bags"
-            className="group relative h-96 overflow-hidden"
-          >
-            {/* Background Image */}
-            <img 
-              src={categoryImages.bags}
-              alt="Bags"
-              className="absolute inset-0 w-full h-full object-cover group-hover:scale-110 transition-transform duration-[1200ms] ease-out"
+        {/* Mobile: swipeable row with a peek of the next card. Desktop: three columns.
+            Cards stay visible at all times - fading whole cards in left them blank on some phones;
+            only the photo itself fades in once it has loaded. */}
+        <div className="flex snap-x snap-mandatory gap-4 overflow-x-auto px-4 pb-2 no-scrollbar md:grid md:grid-cols-3 md:gap-6 md:overflow-visible md:px-0 md:pb-0">
+          {CATEGORIES.map((category, i) => (
+            <CategoryCard
+              key={category.value}
+              index={i}
+              category={category}
+              image={categoryImages[category.value]}
+              count={loading ? null : products.filter((p) => p.category === category.value).length}
             />
-            
-            {/* Gradient Overlay */}
-            <div className="absolute inset-0 bg-gradient-to-t from-stone-900/80 via-stone-900/40 to-transparent" />
-            
-            {/* Text */}
-            <div className="absolute inset-0 flex items-end p-8">
-              <div>
-                <h3 className="font-serif text-3xl md:text-4xl font-semibold text-white mb-2">
-                  Bags
-                </h3>
-                <p className="text-white/90 text-sm uppercase tracking-wider">
-                  Explore Collection Here{' '}
-                  <span className="inline-block transition-transform duration-300 group-hover:translate-x-1.5">→</span>
-                </p>
-              </div>
-            </div>
-          </Link>
-
-          {/* Shoes */}
-          <Link
-            to="/shop?category=shoes"
-            className="group relative h-96 overflow-hidden"
-          >
-            {/* Background Image */}
-            <img 
-              src={categoryImages.shoes}
-              alt="Shoes"
-              className="absolute inset-0 w-full h-full object-cover group-hover:scale-110 transition-transform duration-[1200ms] ease-out"
-            />
-            
-            {/* Gradient Overlay */}
-            <div className="absolute inset-0 bg-gradient-to-t from-stone-900/80 via-stone-900/40 to-transparent" />
-            
-            {/* Text */}
-            <div className="absolute inset-0 flex items-end p-8">
-              <div>
-                <h3 className="font-serif text-3xl md:text-4xl font-semibold text-white mb-2">
-                  Shoes
-                </h3>
-                <p className="text-white/90 text-sm uppercase tracking-wider">
-                  Explore Collection Here{' '}
-                  <span className="inline-block transition-transform duration-300 group-hover:translate-x-1.5">→</span>
-                </p>
-              </div>
-            </div>
-          </Link>
+          ))}
         </div>
       </section>
 
