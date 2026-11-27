@@ -41,6 +41,9 @@ const Header = ({ cartCount = 0, wishlistCount = 0, user = null, onLogout }) => 
             <Link to="/shop?category=shoes" className="text-sm uppercase tracking-wider hover:text-stone-600 transition-colors">
               Shoes
             </Link>
+            <Link to="/track-order" className="text-sm uppercase tracking-wider hover:text-stone-600 transition-colors">
+              Track Order
+            </Link>
           </nav>
 
           {/* Desktop Icons */}
@@ -276,6 +279,13 @@ const Header = ({ cartCount = 0, wishlistCount = 0, user = null, onLogout }) => 
               onClick={() => setMobileMenuOpen(false)}
             >
               Shoes
+            </Link>
+            <Link
+              to="/track-order"
+              className="block text-sm uppercase tracking-wider"
+              onClick={() => setMobileMenuOpen(false)}
+            >
+              Track Order
             </Link>
             
             {!user && (

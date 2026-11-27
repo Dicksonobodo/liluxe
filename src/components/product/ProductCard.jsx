@@ -76,7 +76,8 @@ const ProductCard = ({ product }) => {
   return (
     <article className="group relative" onMouseLeave={() => !justAdded && setQuickOpen(false)}>
       {/* Image */}
-      <div className="relative overflow-hidden rounded-2xl bg-stone-100">
+      {/* isolate: keeps the heart/bag buttons layered inside the card, so they never cover the sticky search bar */}
+      <div className="relative isolate overflow-hidden rounded-2xl bg-stone-100">
         <Link to={href} className="block aspect-[4/5]" aria-label={name}>
           {/* Shimmer until the photo arrives */}
           {!loaded && (
