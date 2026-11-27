@@ -181,8 +181,8 @@ const OrderTracking = () => {
                   <div className="flex flex-col md:flex-row md:items-center md:justify-between mb-4 pb-4 border-b border-stone-200">
                     <div>
                       <p className="text-xs text-stone-500 mb-1">Order ID</p>
-                      <p className="font-mono text-sm font-medium">
-                        {order.id.substring(0, 8).toUpperCase()}
+                      <p className="font-mono text-sm font-medium break-all">
+                        {order.id}
                       </p>
                     </div>
                     <div className="mt-2 md:mt-0">

@@ -1,12 +1,15 @@
 import React from 'react';
 import { Link, useLocation, Outlet } from 'react-router-dom';
+import { motion } from 'framer-motion';
 import { useAuth } from '../../hooks/useAuth';
 
 const AdminLayout = () => {
   const location = useLocation();
   const { user, logout } = useAuth();
 
-  const isActive = (path) => location.pathname === path;
+  // Dashboard matches exactly; sections also match their sub-pages (e.g. /admin/products/new)
+  const isActive = (path) =>
+    path === '/admin' ? location.pathname === '/admin' || location.pathname === '/admin/' : location.pathname.startsWith(path);
 
   const navItems = [
     {
@@ -60,30 +63,36 @@ const AdminLayout = () => {
   return (
     <div className="min-h-screen bg-stone-50">
       {/* Top Bar */}
-      <div className="bg-white border-b border-stone-200 sticky top-0 z-20">
+      <div className="sticky top-0 z-20 border-b border-stone-200 bg-white/85 backdrop-blur-md">
         <div className="max-w-screen-2xl mx-auto px-4 md:px-6">
           <div className="flex items-center justify-between h-16">
-            <div className="flex items-center gap-8">
-              <Link to="/" className="font-serif text-xl font-semibold">
+            <div className="flex items-center gap-3">
+              <Link to="/admin" className="font-serif text-xl font-semibold">
                 LILUXE
               </Link>
-              <span className="text-xs uppercase tracking-wider text-stone-500 hidden md:block">
-                Admin Panel
+              <span className="rounded-full bg-stone-900 px-2.5 py-0.5 text-[10px] font-medium uppercase tracking-wider text-white">
+                Admin
               </span>
             </div>
 
-            <div className="flex items-center gap-4">
-              <span className="text-sm text-stone-600 hidden md:block">
+            <div className="flex items-center gap-2 md:gap-4">
+              <span className="text-sm text-stone-500 hidden lg:block">
                 {user?.email}
               </span>
-              <Link to="/" className="text-sm text-stone-600 hover:text-stone-900">
-                View Store
+              <Link
+                to="/"
+                className="flex items-center gap-1.5 rounded-full px-3 py-2 text-sm text-stone-600 transition-colors hover:bg-stone-100 hover:text-stone-900"
+              >
+                <svg className="h-4 w-4" fill="none" viewBox="0 0 24 24" stroke="currentColor" strokeWidth={1.8}>
+                  <path strokeLinecap="round" strokeLinejoin="round" d="M13.5 6H5.25A2.25 2.25 0 0 0 3 8.25v10.5A2.25 2.25 0 0 0 5.25 21h10.5A2.25 2.25 0 0 0 18 18.75V10.5m-10.5 6L21 3m0 0h-5.25M21 3v5.25" />
+                </svg>
+                <span className="hidden sm:inline">View store</span>
               </Link>
               <button
                 onClick={logout}
-                className="text-sm text-stone-600 hover:text-stone-900"
+                className="rounded-full px-3 py-2 text-sm text-stone-600 transition-colors hover:bg-stone-100 hover:text-stone-900"
               >
-                Sign Out
+                Sign out
               </button>
             </div>
           </div>
@@ -93,47 +102,67 @@ const AdminLayout = () => {
       <div className="max-w-screen-2xl mx-auto px-4 md:px-6 py-6 md:py-8">
         <div className="flex gap-8">
           {/* Sidebar Navigation */}
-          <aside className="hidden md:block w-64 flex-shrink-0">
+          <aside className="hidden md:block w-56 flex-shrink-0">
             <nav className="space-y-1 sticky top-24">
-              {navItems.map((item) => (
-                <Link
-                  key={item.path}
-                  to={item.path}
-                  className={`flex items-center gap-3 px-4 py-3 text-sm transition-colors ${
-                    isActive(item.path)
-                      ? 'bg-stone-900 text-white'
-                      : 'text-stone-600 hover:bg-stone-100'
-                  }`}
-                >
-                  {item.icon}
-                  {item.label}
-                </Link>
-              ))}
+              {navItems.map((item) => {
+                const active = isActive(item.path);
+                return (
+                  <Link
+                    key={item.path}
+                    to={item.path}
+                    className={`relative isolate flex items-center gap-3 rounded-xl px-4 py-2.5 text-sm transition-colors ${
+                      active ? 'text-white' : 'text-stone-600 hover:bg-stone-100 hover:text-stone-900'
+                    }`}
+                  >
+                    {active && (
+                      <motion.span
+                        layoutId="admin-sidebar-active"
+                        className="absolute inset-0 -z-10 rounded-xl bg-stone-900"
+                        transition={{ type: 'spring', stiffness: 420, damping: 34 }}
+                      />
+                    )}
+                    {item.icon}
+                    {item.label}
+                  </Link>
+                );
+              })}
             </nav>
           </aside>
 
           {/* Mobile Navigation */}
-          <div className="md:hidden fixed bottom-4 left-4 right-4 z-30">
-            <nav className="bg-white border border-stone-200 rounded-2xl shadow-lg px-4 py-3">
-              <div className="grid grid-cols-4 gap-2">
-                {navItems.map((item) => (
+          <nav
+            aria-label="Admin"
+            className="md:hidden fixed inset-x-0 z-30 mx-auto w-[calc(100%-2rem)] max-w-md bottom-[calc(0.75rem+env(safe-area-inset-bottom))]"
+          >
+            <div className="grid grid-cols-5 gap-1 rounded-2xl border border-stone-200/70 bg-white/90 p-1.5 shadow-[0_10px_40px_-10px_rgba(28,25,23,0.25)] backdrop-blur-xl">
+              {navItems.map((item) => {
+                const active = isActive(item.path);
+                return (
                   <Link
                     key={item.path}
                     to={item.path}
-                    className={`flex flex-col items-center justify-center gap-1 py-2 transition-colors ${
-                      isActive(item.path) ? 'text-stone-900' : 'text-stone-400'
+                    aria-current={active ? 'page' : undefined}
+                    className={`relative isolate flex flex-col items-center justify-center gap-1 rounded-xl py-2 transition-colors ${
+                      active ? 'text-white' : 'text-stone-500'
                     }`}
                   >
+                    {active && (
+                      <motion.span
+                        layoutId="admin-mobile-active"
+                        className="absolute inset-0 -z-10 rounded-xl bg-stone-900"
+                        transition={{ type: 'spring', stiffness: 420, damping: 34 }}
+                      />
+                    )}
                     {item.icon}
-                    <span className="text-xs">{item.label}</span>
+                    <span className="text-[10px] font-medium">{item.label}</span>
                   </Link>
-                ))}
-              </div>
-            </nav>
-          </div>
+                );
+              })}
+            </div>
+          </nav>
 
           {/* Main Content */}
-          <main className="flex-1 min-w-0 pb-24 md:pb-0">
+          <main className="flex-1 min-w-0 pb-[calc(6rem+env(safe-area-inset-bottom))] md:pb-0">
             <Outlet />
           </main>
         </div>

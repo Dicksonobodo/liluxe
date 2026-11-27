@@ -2,11 +2,12 @@ import React, { useEffect, useState } from 'react';
 import { useParams, useLocation, Link } from 'react-router-dom';
 import { doc, getDoc } from 'firebase/firestore';
 import { db } from '../lib/firebase';
-import { Button } from '../components/ui';
+import { Button, useToast } from '../components/ui';
 import { useDocumentTitle } from '../hooks/useDocumentTitle';
 
 const OrderSuccess = () => {
   useDocumentTitle('Order Confirmed');
+  const toast = useToast();
   const { orderId } = useParams();
   const location = useLocation();
   const whatsappURL = location.state?.whatsappURL;
@@ -69,9 +70,25 @@ const OrderSuccess = () => {
           </h2>
 
           <div className="space-y-3">
-            <div className="flex justify-between pb-3 border-b border-stone-200">
-              <span className="text-stone-600">Order ID</span>
-              <span className="font-mono text-sm">{order.id.substring(0, 8).toUpperCase()}</span>
+            {/* Full ID: this is what customers paste into Track Order (it's also in their WhatsApp message) */}
+            <div className="flex items-center justify-between gap-3 pb-3 border-b border-stone-200">
+              <span className="text-stone-600 flex-shrink-0">Order ID</span>
+              <span className="flex min-w-0 items-center gap-2">
+                <span className="font-mono text-sm break-all select-all">{order.id}</span>
+                <button
+                  type="button"
+                  onClick={() => {
+                    navigator.clipboard
+                      ?.writeText(order.id)
+                      .then(() => toast.success('Order ID copied'))
+                      .catch(() => toast.error('Could not copy, please select and copy it manually'));
+                  }}
+                  aria-label="Copy order ID"
+                  className="flex-shrink-0 rounded-full border border-stone-300 px-2.5 py-1 text-xs font-medium transition-colors hover:border-stone-900"
+                >
+                  Copy
+                </button>
+              </span>
             </div>
 
             <div className="flex justify-between pb-3 border-b border-stone-200">
