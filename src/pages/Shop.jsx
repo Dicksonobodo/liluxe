@@ -6,6 +6,7 @@ import ProductFilters from '../components/product/ProductFilters';
 import { PRICE_RANGES, SIZES, RATINGS, SORT_OPTIONS } from '../components/product/filterOptions';
 import Pagination from '../components/Pagination';
 import { useProducts } from '../hooks/useProducts';
+import { useDocumentTitle } from '../hooks/useDocumentTitle';
 import { ease } from '../components/ui/motion';
 
 const PRODUCTS_PER_PAGE = 12;
@@ -24,12 +25,12 @@ const labelFor = (options, value) => options.find((o) => o.value === value)?.lab
 const Shop = () => {
   const [searchParams, setSearchParams] = useSearchParams();
 
-  // Category lives in the URL so header links (/shop?category=bags) always stay in sync
+  // Category and search live in the URL so header links and the search panel stay in sync
   const category = searchParams.get('category') || '';
+  const searchQuery = searchParams.get('q') || '';
   const [extraFilters, setExtraFilters] = useState(DEFAULT_FILTERS);
   const filters = { ...extraFilters, category };
 
-  const [searchQuery, setSearchQuery] = useState('');
   const [currentPage, setCurrentPage] = useState(1);
   const [filtersOpen, setFiltersOpen] = useState(false);
 
@@ -51,10 +52,16 @@ const Shop = () => {
     window.scrollTo({ top: 0, behavior: 'smooth' });
   };
 
-  const setCategory = (value) => {
-    setSearchParams(value ? { category: value } : {});
+  const updateParams = (patch, options) => {
+    const next = new URLSearchParams(searchParams);
+    Object.entries(patch).forEach(([key, value]) => (value ? next.set(key, value) : next.delete(key)));
+    setSearchParams(next, options);
     setCurrentPage(1);
   };
+
+  const setCategory = (value) => updateParams({ category: value });
+  // replace: typing shouldn't add a history entry per keystroke
+  const setSearchQuery = (value) => updateParams({ q: value }, { replace: true });
 
   const updateFilters = (next) => {
     const { category: nextCategory = category, ...rest } = next;
@@ -65,8 +72,7 @@ const Shop = () => {
 
   const clearFilters = () => {
     setExtraFilters(DEFAULT_FILTERS);
-    setSearchQuery('');
-    setCurrentPage(1);
+    updateParams({ q: '' }, { replace: true });
   };
 
   const closeFilters = useCallback(() => setFiltersOpen(false), []);
@@ -80,6 +86,7 @@ const Shop = () => {
   ].filter(Boolean);
 
   const title = category ? category.charAt(0).toUpperCase() + category.slice(1) : 'All Products';
+  useDocumentTitle(searchQuery ? `Search: ${searchQuery}` : title);
   const gridKey = [category, extraFilters.priceRange, extraFilters.size, extraFilters.rating, extraFilters.sortBy, currentPage].join('|');
 
   return (
@@ -154,10 +161,7 @@ const Shop = () => {
               type="search"
               placeholder="Search products"
               value={searchQuery}
-              onChange={(e) => {
-                setSearchQuery(e.target.value);
-                setCurrentPage(1);
-              }}
+              onChange={(e) => setSearchQuery(e.target.value)}
               className="h-11 w-full rounded-full border border-stone-200 bg-white pl-11 pr-10 text-sm transition-colors placeholder:text-stone-400 focus:border-stone-900 focus:outline-none [&::-webkit-search-cancel-button]:hidden"
             />
             <AnimatePresence>

@@ -1,146 +1,149 @@
-import React, { useState, useEffect } from 'react';
+import React, { useEffect, useState } from 'react';
 import { Link } from 'react-router-dom';
+import { AnimatePresence, motion } from 'framer-motion';
 import { doc, getDoc } from 'firebase/firestore';
 import { db } from '../lib/firebase';
 import { useWishlist } from '../hooks/useWishlist';
+import { useDocumentTitle } from '../hooks/useDocumentTitle';
+import ProductCard from '../components/product/ProductCard';
+import RelatedProducts from '../components/product/RelatedProducts';
 import { Button } from '../components/ui';
 import { ProductGridSkeleton } from '../components/ui/Skeleton';
+import { ease, fadeUp, stagger } from '../components/ui/motion';
+
+const GRID = 'grid grid-cols-2 gap-x-3 gap-y-8 md:grid-cols-3 md:gap-x-6 md:gap-y-12 lg:grid-cols-4';
+
+const EmptySaved = () => (
+  <>
+    <motion.div className="mx-auto max-w-md px-4 py-20 text-center md:py-28" initial="hidden" animate="visible" variants={stagger(0.08)}>
+      <motion.div variants={fadeUp} className="relative mx-auto mb-8 h-28 w-28">
+        <span className="absolute inset-0 rounded-full bg-stone-100" />
+        <motion.svg
+          className="absolute inset-0 m-auto h-12 w-12 text-stone-400"
+          fill="none"
+          viewBox="0 0 24 24"
+          stroke="currentColor"
+          strokeWidth={1.2}
+          animate={{ scale: [1, 1.08, 1] }}
+          transition={{ duration: 1.6, repeat: Infinity, ease: 'easeInOut' }}
+        >
+          <path strokeLinecap="round" strokeLinejoin="round" d="M21 8.25c0-2.485-2.099-4.5-4.688-4.5-1.935 0-3.597 1.126-4.312 2.733-.715-1.607-2.377-2.733-4.313-2.733C5.1 3.75 3 5.765 3 8.25c0 7.22 9 12 9 12s9-4.78 9-12Z" />
+        </motion.svg>
+      </motion.div>
+      <motion.p variants={fadeUp} className="mb-3 text-[11px] font-medium uppercase tracking-[0.3em] text-stone-500">
+        Saved
+      </motion.p>
+      <motion.h1 variants={fadeUp} className="mb-4 font-serif text-3xl font-semibold md:text-4xl">
+        Nothing saved yet
+      </motion.h1>
+      <motion.p variants={fadeUp} className="mb-10 text-stone-600">
+        Tap the heart on any piece to keep it here for later.
+      </motion.p>
+      <motion.div variants={fadeUp}>
+        <Link to="/shop">
+          <Button variant="primary" size="lg" className="rounded-full">
+            Start Shopping
+          </Button>
+        </Link>
+      </motion.div>
+    </motion.div>
+    <div className="mx-auto max-w-screen-xl px-4 pb-12 md:px-6">
+      <RelatedProducts title="New in" />
+    </div>
+  </>
+);
 
 const Wishlist = () => {
-  const { wishlist, removeFromWishlist } = useWishlist();
-  const [products, setProducts] = useState([]);
-  const [loading, setLoading] = useState(true);
+  const { wishlist } = useWishlist();
+  // Cache of fetched products by id, so un-saving an item doesn't reload the whole page
+  const [productsById, setProductsById] = useState({});
+  const loading = wishlist.some((id) => !(id in productsById));
+
+  useDocumentTitle('Saved');
 
   useEffect(() => {
-    const fetchWishlistProducts = async () => {
-      if (wishlist.length === 0) {
-        setProducts([]);
-        setLoading(false);
-        return;
-      }
+    const missing = wishlist.filter((id) => !(id in productsById));
+    if (missing.length === 0) return;
+    let active = true;
 
-      setLoading(true);
-      try {
-        const productPromises = wishlist.map(async (productId) => {
-          const productDoc = await getDoc(doc(db, 'products', productId));
-          if (productDoc.exists()) {
-            return { id: productDoc.id, ...productDoc.data() };
-          }
-          return null;
-        });
+    Promise.all(
+      missing.map(async (productId) => {
+        try {
+          const snap = await getDoc(doc(db, 'products', productId));
+          return [productId, snap.exists() ? { id: snap.id, ...snap.data() } : null];
+        } catch (error) {
+          console.error('Error fetching saved product:', error);
+          return [productId, null];
+        }
+      })
+    ).then((entries) => {
+      if (!active) return;
+      setProductsById((prev) => ({ ...prev, ...Object.fromEntries(entries) }));
+    });
 
-        const fetchedProducts = await Promise.all(productPromises);
-        setProducts(fetchedProducts.filter(p => p !== null));
-      } catch (error) {
-        console.error('Error fetching wishlist products:', error);
-      } finally {
-        setLoading(false);
-      }
+    return () => {
+      active = false;
     };
+  }, [wishlist, productsById]);
 
-    fetchWishlistProducts();
-  }, [wishlist]);
+  // Newest saves first; skip products that no longer exist
+  const products = [...wishlist].reverse().map((id) => productsById[id]).filter(Boolean);
 
-  if (loading) {
+  if (loading && products.length === 0) {
     return (
-      <div className="max-w-screen-xl mx-auto px-4 md:px-6 py-8 md:py-12">
-        <h1 className="font-serif text-3xl md:text-4xl font-semibold mb-8">Saved Items</h1>
+      <div className="mx-auto max-w-screen-xl px-4 py-8 md:px-6 md:py-12">
+        <p className="mb-2 text-[11px] font-medium uppercase tracking-[0.3em] text-stone-500">Your favourites</p>
+        <h1 className="mb-8 font-serif text-3xl font-semibold md:text-4xl">Saved Items</h1>
         <ProductGridSkeleton count={4} />
       </div>
     );
   }
 
-  if (products.length === 0) {
-    return (
-      <div className="max-w-screen-xl mx-auto px-4 md:px-6 py-16 text-center">
-        <svg
-          className="w-20 h-20 mx-auto text-stone-300 mb-6"
-          fill="none"
-          viewBox="0 0 24 24"
-          stroke="currentColor"
-        >
-          <path
-            strokeLinecap="round"
-            strokeLinejoin="round"
-            strokeWidth={1.5}
-            d="M4.318 6.318a4.5 4.5 0 000 6.364L12 20.364l7.682-7.682a4.5 4.5 0 00-6.364-6.364L12 7.636l-1.318-1.318a4.5 4.5 0 00-6.364 0z"
-          />
-        </svg>
-        <h2 className="font-serif text-3xl md:text-4xl font-semibold mb-4">
-          No saved items yet
-        </h2>
-        <p className="text-stone-600 mb-8">
-          Start saving products you love to view them here
-        </p>
-        <Link to="/shop">
-          <Button variant="primary" size="lg">
-            Start Shopping
-          </Button>
-        </Link>
-      </div>
-    );
-  }
+  if (products.length === 0) return <EmptySaved />;
 
   return (
-    <div className="max-w-screen-xl mx-auto px-4 md:px-6 py-8 md:py-12">
-      <div className="mb-8">
-        <h1 className="font-serif text-3xl md:text-4xl font-semibold mb-2">
-          Saved Items
-        </h1>
-        <p className="text-stone-600">
-          {products.length} item{products.length !== 1 ? 's' : ''} saved
-        </p>
-      </div>
+    <div className="mx-auto max-w-screen-xl px-4 py-8 md:px-6 md:py-12">
+      <motion.div
+        className="mb-8 flex items-end justify-between gap-4 border-b border-stone-200 pb-6 md:mb-10"
+        initial={{ opacity: 0, y: 12 }}
+        animate={{ opacity: 1, y: 0 }}
+        transition={{ duration: 0.5, ease }}
+      >
+        <div>
+          <p className="mb-2 text-[11px] font-medium uppercase tracking-[0.3em] text-stone-500">Your favourites</p>
+          <h1 className="font-serif text-3xl font-semibold md:text-4xl">Saved Items</h1>
+        </div>
+        <span className="pb-1 text-sm text-stone-500 tabular-nums">
+          {products.length} item{products.length !== 1 ? 's' : ''}
+        </span>
+      </motion.div>
 
-      <div className="grid grid-cols-2 md:grid-cols-3 lg:grid-cols-4 gap-4 md:gap-6">
-        {products.map((product) => (
-          <div key={product.id} className="group">
-            <Link to={`/product/${product.id}`} className="block mb-3">
-              <div className="relative aspect-[3/4] bg-stone-100 overflow-hidden mb-4">
-                <img
-                  src={product.images?.[0]}
-                  alt={product.name}
-                  className="w-full h-full object-cover transition-transform duration-700 ease-out group-hover:scale-105"
-                />
-              </div>
-
-              <h3 className="font-medium text-base md:text-lg mb-2 line-clamp-2">
-                {product.name}
-              </h3>
-
-              {product.averageRating > 0 && (
-                <div className="flex items-center gap-2 mb-2">
-                  <div className="flex items-center">
-                    {[...Array(5)].map((_, i) => (
-                      <svg
-                        key={i}
-                        className={`w-4 h-4 ${
-                          i < Math.floor(product.averageRating) ? 'text-yellow-500' : 'text-stone-300'
-                        }`}
-                        fill="currentColor"
-                        viewBox="0 0 20 20"
-                      >
-                        <path d="M9.049 2.927c.3-.921 1.603-.921 1.902 0l1.07 3.292a1 1 0 00.95.69h3.462c.969 0 1.371 1.24.588 1.81l-2.8 2.034a1 1 0 00-.364 1.118l1.07 3.292c.3.921-.755 1.688-1.54 1.118l-2.8-2.034a1 1 0 00-1.175 0l-2.8 2.034c-.784.57-1.838-.197-1.539-1.118l1.07-3.292a1 1 0 00-.364-1.118L2.98 8.72c-.783-.57-.38-1.81.588-1.81h3.461a1 1 0 00.951-.69l1.07-3.292z" />
-                      </svg>
-                    ))}
-                  </div>
-                  <span className="text-xs text-stone-500">({product.reviewCount})</span>
-                </div>
-              )}
-
-              <p className="text-lg font-medium mb-3">
-                ₦{product.price.toLocaleString('en-NG')}
-              </p>
-            </Link>
-
-            <button
-              onClick={() => removeFromWishlist(product.id)}
-              className="text-sm text-red-600 hover:text-red-800 transition-colors"
+      <motion.ul className={GRID} initial="hidden" animate="visible" variants={stagger(0.06)}>
+        <AnimatePresence initial={false}>
+          {products.map((product) => (
+            <motion.li
+              key={product.id}
+              layout
+              variants={fadeUp}
+              exit={{ opacity: 0, scale: 0.92, transition: { duration: 0.25, ease } }}
+              transition={{ layout: { duration: 0.4, ease } }}
             >
-              Remove
-            </button>
-          </div>
-        ))}
+              <ProductCard product={product} />
+            </motion.li>
+          ))}
+        </AnimatePresence>
+      </motion.ul>
+
+      <p className="mt-10 text-center text-sm text-stone-500">
+        Tap the heart on an item to remove it, or the bag button to add it to your cart.
+      </p>
+
+      <div className="mt-16">
+        <RelatedProducts
+          category={products[0]?.category}
+          excludeIds={wishlist}
+          title="More you might like"
+        />
       </div>
     </div>
   );

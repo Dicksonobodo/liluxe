@@ -82,7 +82,7 @@ const CartDrawer = ({ isOpen, onClose }) => {
                 <div className="space-y-6">
                   {cart.map((item) => (
                     <CartItem
-                      key={`${item.id}-${item.selectedSize}`}
+                      key={`${item.id}-${item.selectedSize}-${item.selectedColor || ''}`}
                       item={item}
                       onUpdateQuantity={updateQuantity}
                       onRemove={removeFromCart}

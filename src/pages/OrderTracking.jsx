@@ -1,59 +1,68 @@
-import React, { useState } from 'react';
+import React, { useEffect, useState } from 'react';
 import { Link } from 'react-router-dom';
-import { collection, query, where, getDocs } from 'firebase/firestore';
+import { collection, query, where, getDocs, getDoc, doc } from 'firebase/firestore';
 import { db } from '../lib/firebase';
 import { Button, Input, Badge } from '../components/ui';
 import { useToast } from '../components/ui';
 import { useAuth } from '../hooks/useAuth';
-import { formatNigerianPhone } from '../utils/whatsapp';
+import { useDocumentTitle } from '../hooks/useDocumentTitle';
 
 const OrderTracking = () => {
+  useDocumentTitle('Track Order');
   const { user } = useAuth();
-  const [phoneNumber, setPhoneNumber] = useState('');
+  const [orderIdInput, setOrderIdInput] = useState('');
   const [orders, setOrders] = useState([]);
   const [loading, setLoading] = useState(false);
   const [searched, setSearched] = useState(false);
   const toast = useToast();
 
-  const handleSearch = async (e) => {
-    e.preventDefault();
+  const sortNewestFirst = (list) => [...list].sort((a, b) => new Date(b.createdAt) - new Date(a.createdAt));
 
-    if (!phoneNumber.trim()) {
-      toast.error('Please enter your phone number');
+  // Signed-in customers see their own orders straight away
+  useEffect(() => {
+    if (!user?.uid) return;
+    let active = true;
+
+    getDocs(query(collection(db, 'orders'), where('customerId', '==', user.uid)))
+      .then((snapshot) => {
+        if (!active) return;
+        setOrders(sortNewestFirst(snapshot.docs.map((d) => ({ id: d.id, ...d.data() }))));
+        setSearched(true);
+      })
+      .catch((error) => {
+        console.error('Error fetching orders:', error);
+        if (active) toast.error('Failed to load your orders. Please try again.');
+      });
+
+    return () => {
+      active = false;
+    };
+  }, [user?.uid, toast]);
+
+  // Anyone can look up a single order with the order ID from their WhatsApp confirmation
+  const handleLookup = async (e) => {
+    e.preventDefault();
+    const orderId = orderIdInput.trim().replace(/^#/, '');
+
+    if (!orderId) {
+      toast.error('Please enter your order ID');
       return;
     }
 
     setLoading(true);
-    setSearched(false);
-
     try {
-      // Format phone number
-      const formattedPhone = formatNigerianPhone(phoneNumber);
-
-      // Query orders by phone number
-      const q = query(
-        collection(db, 'orders'),
-        where('customerPhone', '==', formattedPhone)
-      );
-
-      const querySnapshot = await getDocs(q);
-      const foundOrders = querySnapshot.docs.map(doc => ({
-        id: doc.id,
-        ...doc.data()
-      }));
-
-      // Sort by date (newest first)
-      foundOrders.sort((a, b) => new Date(b.createdAt) - new Date(a.createdAt));
-
-      setOrders(foundOrders);
-      setSearched(true);
-
-      if (foundOrders.length === 0) {
-        toast.info('No orders found with this phone number');
+      const snap = await getDoc(doc(db, 'orders', orderId));
+      if (!snap.exists()) {
+        toast.info('No order found with that ID. Check it matches your WhatsApp message exactly.');
+        return;
       }
+      const found = { id: snap.id, ...snap.data() };
+      setOrders((prev) => sortNewestFirst([found, ...prev.filter((o) => o.id !== found.id)]));
+      setSearched(true);
+      setOrderIdInput('');
     } catch (error) {
-      console.error('Error fetching orders:', error);
-      toast.error('Failed to fetch orders. Please try again.');
+      console.error('Error fetching order:', error);
+      toast.error('Failed to fetch the order. Please try again.');
     } finally {
       setLoading(false);
     }
@@ -77,36 +86,45 @@ const OrderTracking = () => {
           Track Your Order
         </h1>
         <p className="text-stone-600 mb-6">
-          Enter your phone number to view your order history
+          {user
+            ? 'Orders placed while signed in appear below.'
+            : 'Enter the order ID from your WhatsApp confirmation message.'}
         </p>
 
-        {/* Registration Note */}
-        <div className="bg-stone-100 border-l-4 border-stone-900 p-4 max-w-2xl mx-auto text-left">
-          <p className="text-sm text-stone-700">
-            <span className="font-semibold">Note:</span> Only registered users can track their orders.
-            {!user && (
-              <span> Please <Link to="/auth" className="underline font-medium hover:text-stone-900">sign in</Link> to view your order history.</span>
-            )}
-          </p>
-        </div>
+        {!user && (
+          <div className="bg-stone-100 rounded-2xl p-4 max-w-2xl mx-auto text-left">
+            <p className="text-sm text-stone-700">
+              <Link to="/auth" className="underline font-medium hover:text-stone-900">Sign in</Link> to see all your
+              orders in one place without needing an order ID.
+            </p>
+          </div>
+        )}
       </div>
 
-      {/* Search Form */}
-      <form onSubmit={handleSearch} className="max-w-md mx-auto mb-12">
+      {/* Order ID lookup */}
+      <form onSubmit={handleLookup} className="max-w-md mx-auto mb-12">
+        {user && <p className="mb-2 text-sm text-stone-600">Ordered before signing in? Look it up by order ID:</p>}
         <div className="flex gap-3">
           <div className="flex-1">
             <Input
-              type="tel"
-              placeholder="+234 801 234 5678"
-              value={phoneNumber}
-              onChange={(e) => setPhoneNumber(e.target.value)}
+              type="text"
+              placeholder="Order ID, e.g. aB3dE5fG7hJ9kL1mN2pQ"
+              value={orderIdInput}
+              onChange={(e) => setOrderIdInput(e.target.value)}
+              autoCapitalize="off"
+              autoCorrect="off"
+              spellCheck={false}
             />
           </div>
           <Button type="submit" variant="primary" loading={loading}>
-            Search
+            Find
           </Button>
         </div>
       </form>
+
+      {user && !searched && (
+        <p className="text-center text-sm text-stone-500">Loading your orders…</p>
+      )}
 
       {/* Results */}
       {searched && (
@@ -128,7 +146,7 @@ const OrderTracking = () => {
               </svg>
               <h3 className="font-serif text-2xl mb-2">No orders found</h3>
               <p className="text-stone-600 mb-6">
-                We couldn't find any orders with this phone number
+                Orders you place while signed in will show up here.
               </p>
             </div>
           ) : (

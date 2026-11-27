@@ -3,8 +3,10 @@ import { useParams, useLocation, Link } from 'react-router-dom';
 import { doc, getDoc } from 'firebase/firestore';
 import { db } from '../lib/firebase';
 import { Button } from '../components/ui';
+import { useDocumentTitle } from '../hooks/useDocumentTitle';
 
 const OrderSuccess = () => {
+  useDocumentTitle('Order Confirmed');
   const { orderId } = useParams();
   const location = useLocation();
   const whatsappURL = location.state?.whatsappURL;

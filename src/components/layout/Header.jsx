@@ -1,11 +1,14 @@
-import React, { useState } from 'react';
+import React, { useCallback, useState } from 'react';
 import { Link, useNavigate } from 'react-router-dom';
 import { AnimatePresence, motion } from 'framer-motion';
 import { badgePop, ease } from '../ui/motion';
+import SearchOverlay from './SearchOverlay';
 
 const Header = ({ cartCount = 0, wishlistCount = 0, user = null, onLogout }) => {
   const [mobileMenuOpen, setMobileMenuOpen] = useState(false);
   const [showDropdown, setShowDropdown] = useState(false);
+  const [searchOpen, setSearchOpen] = useState(false);
+  const closeSearch = useCallback(() => setSearchOpen(false), []);
   const navigate = useNavigate();
 
   return (
@@ -43,7 +46,12 @@ const Header = ({ cartCount = 0, wishlistCount = 0, user = null, onLogout }) => 
           {/* Desktop Icons */}
           <div className="hidden md:flex items-center gap-6">
             {/* Search */}
-            <button className="text-stone-600 hover:text-stone-900 transition-colors">
+            <button
+              type="button"
+              onClick={() => setSearchOpen(true)}
+              aria-label="Search"
+              className="text-stone-600 hover:text-stone-900 transition-colors"
+            >
               <svg className="w-5 h-5" fill="none" viewBox="0 0 24 24" stroke="currentColor">
                 <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M21 21l-6-6m2-5a7 7 0 11-14 0 7 7 0 0114 0z" />
               </svg>
@@ -125,6 +133,18 @@ const Header = ({ cartCount = 0, wishlistCount = 0, user = null, onLogout }) => 
                 </motion.span>
               )}
             </Link> */}
+
+            {/* Search - Mobile */}
+            <button
+              type="button"
+              onClick={() => setSearchOpen(true)}
+              aria-label="Search"
+              className="text-stone-600 hover:text-stone-900 transition-colors"
+            >
+              <svg className="w-6 h-6" fill="none" viewBox="0 0 24 24" stroke="currentColor">
+                <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M21 21l-6-6m2-5a7 7 0 11-14 0 7 7 0 0114 0z" />
+              </svg>
+            </button>
 
             {/* Cart - Mobile */}
             <Link to="/cart" className="relative text-stone-600 hover:text-stone-900 transition-colors">
@@ -272,6 +292,8 @@ const Header = ({ cartCount = 0, wishlistCount = 0, user = null, onLogout }) => 
         )}
         </AnimatePresence>
       </div>
+
+      <SearchOverlay isOpen={searchOpen} onClose={closeSearch} />
     </header>
   );
 };

@@ -58,8 +58,13 @@ const ReviewForm = ({ productId, onReviewSubmitted }) => {
         createdAt: new Date().toISOString()
       });
 
-      // Update product rating
-      await updateProductRating(productId);
+      // Update product rating. The review is already saved, so a failure here
+      // shouldn't tell the customer their review failed.
+      try {
+        await updateProductRating(productId);
+      } catch (ratingError) {
+        console.error('Review saved, but refreshing the product rating failed:', ratingError);
+      }
 
       toast.success('Review submitted successfully!');
       setRating(0);

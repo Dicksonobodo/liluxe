@@ -33,10 +33,12 @@ const CartProvider = ({ children }) => {
       );
 
       if (existingItemIndex > -1) {
-        // Update quantity of existing item
-        const updatedCart = [...prevCart];
-        updatedCart[existingItemIndex].quantity += quantity;
-        return updatedCart;
+        // Update quantity of existing item (immutably, and never beyond stock)
+        return prevCart.map((item, i) =>
+          i === existingItemIndex
+            ? { ...item, quantity: Math.min(item.quantity + quantity, item.maxStock || Infinity) }
+            : item
+        );
       } else {
         // Add new item
         return [

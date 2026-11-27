@@ -1,11 +1,14 @@
-import React, { useState } from 'react';
+import React, { useRef, useState } from 'react';
 import { Link, useNavigate } from 'react-router-dom';
-import { AnimatePresence, motion } from 'framer-motion';
+import { AnimatePresence, motion, useInView } from 'framer-motion';
 import { useCart } from '../hooks/useCart';
 import { useAuth } from '../hooks/useAuth';
 import CartItem from '../components/cart/CartItem';
 import ConfirmModal from '../components/ui/ConfirmModal';
 import AnimatedPrice from '../components/ui/AnimatedPrice';
+import RelatedProducts from '../components/product/RelatedProducts';
+import StickyActionBar from '../components/common/StickyActionBar';
+import { useDocumentTitle } from '../hooks/useDocumentTitle';
 import { Button } from '../components/ui';
 import { ease, fadeUp, stagger } from '../components/ui/motion';
 
@@ -70,6 +73,10 @@ const Cart = () => {
   const { user } = useAuth();
   const { cart, cartCount, cartTotal, updateQuantity, removeFromCart, clearCart } = useCart();
   const [confirmClear, setConfirmClear] = useState(false);
+  const checkoutRef = useRef(null);
+  const checkoutInView = useInView(checkoutRef, { margin: '0px 0px -80px 0px' });
+
+  useDocumentTitle('Cart');
 
   if (cart.length === 0) return <EmptyCart />;
 
@@ -151,6 +158,7 @@ const Cart = () => {
             </div>
 
             <Button
+              ref={checkoutRef}
               variant="primary"
               size="lg"
               className="group w-full rounded-full"
@@ -188,6 +196,34 @@ const Cart = () => {
           </div>
         </motion.aside>
       </div>
+
+      {/* Suggestions based on what's in the cart */}
+      <div className="mt-16 md:mt-20">
+        <RelatedProducts category={cart[cart.length - 1]?.category} excludeIds={cart.map((item) => item.id)} />
+      </div>
+
+      {/* Room for the mobile checkout bar */}
+      <div className="h-16 md:hidden" />
+
+      {/* Mobile: checkout always in reach until the summary's own button is on screen */}
+      <StickyActionBar show={!checkoutInView}>
+        <div className="min-w-0 flex-1">
+          <p className="text-xs text-stone-500">
+            Total · {cartCount} item{cartCount !== 1 ? 's' : ''}
+          </p>
+          <AnimatedPrice value={cartTotal} className="text-sm font-semibold" />
+        </div>
+        <button
+          type="button"
+          onClick={() => navigate('/checkout')}
+          className="flex items-center gap-1.5 rounded-full bg-stone-900 px-5 py-3 text-sm font-medium text-white active:scale-[0.97]"
+        >
+          Checkout
+          <svg className="h-4 w-4" fill="none" viewBox="0 0 24 24" stroke="currentColor" strokeWidth={2}>
+            <path strokeLinecap="round" strokeLinejoin="round" d="M13.5 4.5 21 12m0 0-7.5 7.5M21 12H3" />
+          </svg>
+        </button>
+      </StickyActionBar>
 
       <ConfirmModal
         isOpen={confirmClear}

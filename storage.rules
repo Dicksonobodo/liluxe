@@ -1,0 +1,41 @@
+rules_version = '2';
+
+// Cloud Storage security rules for LILUXE STORE.
+// These are NOT deployed automatically: paste them into
+// Firebase Console → Storage → Rules, then click Publish.
+// The first time, the console asks to let Storage rules read Firestore (needed for the admin check) - allow it.
+service firebase.storage {
+  match /b/{bucket}/o {
+
+    function isAdmin() {
+      return request.auth != null &&
+        firestore.exists(/databases/(default)/documents/users/$(request.auth.uid)) &&
+        firestore.get(/databases/(default)/documents/users/$(request.auth.uid)).data.role == 'admin';
+    }
+
+    // Uploads must be images under 15MB (they're compressed in the browser first)
+    function isImageUpload() {
+      return request.resource.contentType.matches('image/.*') &&
+        request.resource.size < 15 * 1024 * 1024;
+    }
+
+    // Product photos: everyone can view, only admins can upload, replace or delete
+    match /products/{productId}/{fileName} {
+      allow read: if true;
+      allow create, update: if isAdmin() && isImageUpload();
+      allow delete: if isAdmin();
+    }
+
+    // Homepage category images
+    match /categories/{fileName} {
+      allow read: if true;
+      allow create, update: if isAdmin() && isImageUpload();
+      allow delete: if isAdmin();
+    }
+
+    // Everything else is closed
+    match /{allPaths=**} {
+      allow read, write: if false;
+    }
+  }
+}

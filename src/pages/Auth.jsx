@@ -3,8 +3,10 @@ import { useNavigate } from 'react-router-dom';
 import { useAuth } from '../hooks/useAuth';
 import { useToast } from '../components/ui';
 import { Button, Input } from '../components/ui';
+import { useDocumentTitle } from '../hooks/useDocumentTitle';
 
 const Auth = () => {
+  useDocumentTitle('Sign In');
   const [isLogin, setIsLogin] = useState(true);
   const [email, setEmail] = useState('');
   const [password, setPassword] = useState('');

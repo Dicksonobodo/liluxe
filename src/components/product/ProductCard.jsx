@@ -1,8 +1,10 @@
 import React, { useState } from 'react';
-import { Link, useNavigate } from 'react-router-dom';
+import { Link } from 'react-router-dom';
 import { AnimatePresence, motion } from 'framer-motion';
 import { useWishlist } from '../../hooks/useWishlist';
+import { useCart } from '../../hooks/useCart';
 import { useToast } from '../ui/useToast';
+import { ease } from '../ui/motion';
 import { formatNaira } from '../../utils/format';
 
 const NEW_FOR_DAYS = 14;
@@ -19,43 +21,63 @@ const isRecent = (createdAt) => {
   return date ? Date.now() - date.getTime() < NEW_FOR_DAYS * 24 * 60 * 60 * 1000 : false;
 };
 
+const BagPlusIcon = ({ className = 'h-[18px] w-[18px]' }) => (
+  <svg className={className} fill="none" viewBox="0 0 24 24" stroke="currentColor" strokeWidth={1.7} aria-hidden="true">
+    <path strokeLinecap="round" strokeLinejoin="round" d="M15.75 10.5V6a3.75 3.75 0 1 0-7.5 0v4.5m11.356-1.993 1.263 12c.07.665-.45 1.243-1.119 1.243H4.25a1.125 1.125 0 0 1-1.12-1.243l1.264-12A1.125 1.125 0 0 1 5.513 7.5h12.974c.576 0 1.059.435 1.119 1.007Z" />
+    <path strokeLinecap="round" d="M12 13.5v4.5M9.75 15.75h4.5" />
+  </svg>
+);
+
 const ProductCard = ({ product }) => {
-  const { id, name, price, images, category, averageRating, reviewCount, sizes, createdAt } = product;
-  const navigate = useNavigate();
+  const { id, name, price, images, category, averageRating, reviewCount, createdAt } = product;
+  const sizes = product.sizes || [];
+  const colors = product.colors || [];
   const toast = useToast();
+  const { addToCart } = useCart();
   const { toggleWishlist, isInWishlist } = useWishlist();
-  const [navigating, setNavigating] = useState(false);
   const [loaded, setLoaded] = useState(false);
+  const [quickOpen, setQuickOpen] = useState(false);
+  const [color, setColor] = useState(colors[0]?.name || '');
+  const [justAdded, setJustAdded] = useState(false);
 
   const mainImage = images?.[0] || '/placeholder.png';
   const hoverImage = images?.[1];
   const href = `/product/${id}`;
 
-  const totalStock = sizes?.reduce((sum, s) => sum + (s.stock || 0), 0) || 0;
+  const totalStock = sizes.reduce((sum, s) => sum + (s.stock || 0), 0);
   const isOutOfStock = totalStock === 0;
   const isLowStock = !isOutOfStock && totalStock <= 3;
   const isNew = isRecent(createdAt);
   const saved = isInWishlist(id);
   const rating = Number(averageRating) || 0;
-
-  const handleOpen = (e) => {
-    // Let cmd/ctrl-click open a new tab as normal
-    if (e.metaKey || e.ctrlKey || e.shiftKey || e.button !== 0) return;
-    e.preventDefault();
-    setNavigating(true);
-    setTimeout(() => navigate(href), 300);
-  };
+  const inStockSizes = sizes.filter((s) => s.stock > 0);
 
   const handleSave = () => {
     toggleWishlist(id);
     toast.success(saved ? 'Removed from saved' : 'Added to saved!');
   };
 
+  const add = (size) => {
+    addToCart(product, size, 1, color);
+    toast.success(`Added ${name} (${size}) to cart`);
+    setJustAdded(true);
+    setTimeout(() => {
+      setJustAdded(false);
+      setQuickOpen(false);
+    }, 900);
+  };
+
+  // One size and no colour choice to make? Add straight away.
+  const handleQuickAdd = () => {
+    if (inStockSizes.length === 1 && colors.length <= 1) add(inStockSizes[0].size);
+    else setQuickOpen(true);
+  };
+
   return (
-    <article className="group relative">
+    <article className="group relative" onMouseLeave={() => !justAdded && setQuickOpen(false)}>
       {/* Image */}
       <div className="relative overflow-hidden rounded-2xl bg-stone-100">
-        <Link to={href} onClick={handleOpen} className="block aspect-[4/5]" aria-label={name}>
+        <Link to={href} className="block aspect-[4/5]" aria-label={name}>
           {/* Shimmer until the photo arrives */}
           {!loaded && (
             <span className="absolute inset-0 animate-pulse bg-gradient-to-br from-stone-100 via-stone-200/70 to-stone-100" />
@@ -83,7 +105,7 @@ const ProductCard = ({ product }) => {
             />
           )}
 
-          {/* Soft fade at the bottom so badges stay legible on light photos */}
+          {/* Soft fade at the bottom so controls stay legible on light photos */}
           <span className="pointer-events-none absolute inset-x-0 bottom-0 h-1/4 bg-gradient-to-t from-black/10 to-transparent" />
 
           {/* Status badges */}
@@ -107,25 +129,6 @@ const ProductCard = ({ product }) => {
               </>
             )}
           </span>
-
-          {/* View hint (desktop hover) */}
-          <span className="absolute inset-x-3 bottom-3 hidden translate-y-2 rounded-full bg-white/90 py-2.5 text-center text-xs font-medium uppercase tracking-wider text-stone-900 opacity-0 backdrop-blur-sm transition-all duration-300 group-hover:translate-y-0 group-hover:opacity-100 md:block">
-            {isOutOfStock ? 'View details' : 'Quick view'}
-          </span>
-
-          {/* Navigating overlay */}
-          <AnimatePresence>
-            {navigating && (
-              <motion.span
-                className="absolute inset-0 z-10 flex items-center justify-center bg-white/60 backdrop-blur-[2px]"
-                initial={{ opacity: 0 }}
-                animate={{ opacity: 1 }}
-                exit={{ opacity: 0 }}
-              >
-                <span className="h-7 w-7 animate-spin rounded-full border-2 border-stone-900 border-t-transparent" />
-              </motion.span>
-            )}
-          </AnimatePresence>
         </Link>
 
         {/* Save */}
@@ -151,10 +154,119 @@ const ProductCard = ({ product }) => {
             <path strokeLinecap="round" strokeLinejoin="round" d="M21 8.25c0-2.485-2.099-4.5-4.688-4.5-1.935 0-3.597 1.126-4.312 2.733-.715-1.607-2.377-2.733-4.313-2.733C5.1 3.75 3 5.765 3 8.25c0 7.22 9 12 9 12s9-4.78 9-12Z" />
           </motion.svg>
         </motion.button>
+
+        {/* Quick add triggers */}
+        {!isOutOfStock && !quickOpen && (
+          <>
+            {/* Mobile: round button, always visible */}
+            <motion.button
+              type="button"
+              onClick={handleQuickAdd}
+              whileTap={{ scale: 0.85 }}
+              aria-label={`Quick add ${name} to cart`}
+              className="absolute bottom-2.5 right-2.5 z-20 flex h-9 w-9 items-center justify-center rounded-full bg-white/90 text-stone-900 shadow-sm backdrop-blur-sm md:hidden"
+            >
+              <BagPlusIcon />
+            </motion.button>
+
+            {/* Desktop: bar slides up on hover */}
+            <button
+              type="button"
+              onClick={handleQuickAdd}
+              className="absolute inset-x-3 bottom-3 z-20 hidden translate-y-2 items-center justify-center gap-2 rounded-full bg-white/90 py-2.5 text-xs font-medium uppercase tracking-wider text-stone-900 opacity-0 shadow-sm backdrop-blur-sm transition-all duration-300 hover:bg-white group-hover:translate-y-0 group-hover:opacity-100 focus-visible:translate-y-0 focus-visible:opacity-100 md:flex"
+            >
+              <BagPlusIcon className="h-4 w-4" />
+              Quick add
+            </button>
+          </>
+        )}
+
+        {/* Quick add panel: pick colour / size */}
+        <AnimatePresence>
+          {quickOpen && (
+            <motion.div
+              className="absolute inset-x-2 bottom-2 z-30 rounded-xl bg-white/95 p-3 shadow-lg backdrop-blur-md"
+              initial={{ y: '110%', opacity: 0 }}
+              animate={{ y: 0, opacity: 1, transition: { duration: 0.3, ease } }}
+              exit={{ y: '110%', opacity: 0, transition: { duration: 0.2, ease } }}
+            >
+              {justAdded ? (
+                <motion.div
+                  className="flex items-center justify-center gap-2 py-3 text-sm font-medium"
+                  initial={{ scale: 0.9, opacity: 0 }}
+                  animate={{ scale: 1, opacity: 1 }}
+                >
+                  <svg className="h-5 w-5" fill="none" viewBox="0 0 24 24" stroke="currentColor" strokeWidth={2}>
+                    <motion.path
+                      strokeLinecap="round"
+                      strokeLinejoin="round"
+                      d="m4.5 12.75 6 6 9-13.5"
+                      initial={{ pathLength: 0 }}
+                      animate={{ pathLength: 1 }}
+                      transition={{ duration: 0.35, ease }}
+                    />
+                  </svg>
+                  Added
+                </motion.div>
+              ) : (
+                <>
+                  <div className="mb-2 flex items-center justify-between">
+                    <span className="text-[10px] font-semibold uppercase tracking-[0.18em] text-stone-500">
+                      {colors.length > 1 ? 'Colour & size' : 'Select size'}
+                    </span>
+                    <button
+                      type="button"
+                      onClick={() => setQuickOpen(false)}
+                      aria-label="Close quick add"
+                      className="-mr-1 flex h-6 w-6 items-center justify-center rounded-full text-stone-500 hover:bg-stone-100 hover:text-stone-900"
+                    >
+                      <svg className="h-3.5 w-3.5" fill="none" viewBox="0 0 24 24" stroke="currentColor" strokeWidth={2.5}>
+                        <path strokeLinecap="round" strokeLinejoin="round" d="M6 18 18 6M6 6l12 12" />
+                      </svg>
+                    </button>
+                  </div>
+
+                  {colors.length > 1 && (
+                    <div className="mb-2.5 flex flex-wrap gap-1.5">
+                      {colors.map((c) => (
+                        <button
+                          key={c.name}
+                          type="button"
+                          onClick={() => setColor(c.name)}
+                          aria-label={c.name}
+                          aria-pressed={color === c.name}
+                          title={c.name}
+                          className={`h-6 w-6 rounded-full border-2 transition-all ${
+                            color === c.name ? 'border-stone-900 ring-2 ring-white ring-inset' : 'border-stone-200'
+                          }`}
+                          style={{ backgroundColor: c.hex }}
+                        />
+                      ))}
+                    </div>
+                  )}
+
+                  <div className="flex flex-wrap gap-1.5">
+                    {sizes.map(({ size, stock }) => (
+                      <button
+                        key={size}
+                        type="button"
+                        disabled={!stock}
+                        onClick={() => add(size)}
+                        className="min-w-9 rounded-full border border-stone-200 px-2.5 py-1.5 text-xs font-medium transition-colors hover:border-stone-900 hover:bg-stone-900 hover:text-white disabled:cursor-not-allowed disabled:text-stone-300 disabled:line-through disabled:hover:border-stone-200 disabled:hover:bg-transparent"
+                      >
+                        {size}
+                      </button>
+                    ))}
+                  </div>
+                </>
+              )}
+            </motion.div>
+          )}
+        </AnimatePresence>
       </div>
 
       {/* Info */}
-      <Link to={href} onClick={handleOpen} className="block px-0.5 pt-3">
+      <Link to={href} className="block px-0.5 pt-3">
         <div className="mb-1 flex items-center justify-between gap-2">
           <span className="truncate text-[10px] font-medium uppercase tracking-[0.18em] text-stone-500">{category}</span>
           {reviewCount > 0 && (

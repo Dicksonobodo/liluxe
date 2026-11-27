@@ -10,6 +10,7 @@ import ProtectedRoute from './components/ProtectedRoute';
 import { Header, Footer, BottomNav } from './components/layout';
 import AdminLayout from './components/layout/AdminLayout';
 import PageLoader from './components/PageLoader';
+import ScrollToTop from './components/common/ScrollToTop';
 import { useAuth } from './hooks/useAuth';
 import { useCart } from './hooks/useCart';
 import { useWishlist } from './hooks/useWishlist';

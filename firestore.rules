@@ -1,0 +1,138 @@
+rules_version = '2';
+
+// Firestore security rules for LILUXE STORE.
+// These are NOT deployed automatically: paste them into
+// Firebase Console → Firestore Database → Rules, then click Publish.
+service cloud.firestore {
+  match /databases/{database}/documents {
+
+    // ---------- Helpers ----------
+    function isSignedIn() {
+      return request.auth != null;
+    }
+
+    function isOwner(userId) {
+      return isSignedIn() && request.auth.uid == userId;
+    }
+
+    function isAdmin() {
+      return isSignedIn() &&
+        exists(/databases/$(database)/documents/users/$(request.auth.uid)) &&
+        get(/databases/$(database)/documents/users/$(request.auth.uid)).data.role == 'admin';
+    }
+
+    function changedKeys() {
+      return request.resource.data.diff(resource.data).affectedKeys();
+    }
+
+    // ---------- Users ----------
+    // Holds name, email, role and wishlist. Only the owner (or an admin) can see it.
+    match /users/{userId} {
+      allow read: if isOwner(userId) || isAdmin();
+      // New accounts always start as customers
+      allow create: if isOwner(userId) && request.resource.data.role == 'customer';
+      // People can edit their own profile and wishlist, but never their role.
+      // Make someone an admin by editing their user document in the Firebase Console.
+      allow update: if (isOwner(userId) && !changedKeys().hasAny(['role'])) || isAdmin();
+      allow delete: if isAdmin();
+    }
+
+    // ---------- Products ----------
+    // Checkout lowers stock from the shopper's browser (guests included), so non-admins may
+    // change ONLY the stock numbers, and only downwards. Checked for up to 12 sizes per product.
+    function stockOnlyDecreases(i) {
+      let before = resource.data.sizes;
+      let after = request.resource.data.sizes;
+      return i >= after.size() || (
+        after[i].diff(before[i]).affectedKeys().hasOnly(['stock']) &&
+        after[i].stock is number &&
+        after[i].stock >= 0 &&
+        after[i].stock <= before[i].stock
+      );
+    }
+
+    function isStockDecrease() {
+      return changedKeys().hasOnly(['sizes']) &&
+        request.resource.data.sizes is list &&
+        request.resource.data.sizes.size() == resource.data.sizes.size() &&
+        request.resource.data.sizes.size() <= 12 &&
+        stockOnlyDecreases(0) && stockOnlyDecreases(1) && stockOnlyDecreases(2) &&
+        stockOnlyDecreases(3) && stockOnlyDecreases(4) && stockOnlyDecreases(5) &&
+        stockOnlyDecreases(6) && stockOnlyDecreases(7) && stockOnlyDecreases(8) &&
+        stockOnlyDecreases(9) && stockOnlyDecreases(10) && stockOnlyDecreases(11);
+    }
+
+    // After posting a review, the reviewer's browser refreshes the product's rating summary
+    function isRatingRefresh() {
+      return isSignedIn() &&
+        changedKeys().hasOnly(['averageRating', 'reviewCount']) &&
+        request.resource.data.averageRating is number &&
+        request.resource.data.averageRating >= 0 &&
+        request.resource.data.averageRating <= 5 &&
+        request.resource.data.reviewCount is int &&
+        request.resource.data.reviewCount >= 0;
+    }
+
+    match /products/{productId} {
+      allow read: if true;
+      allow create, delete: if isAdmin();
+      allow update: if isAdmin() || isStockDecrease() || isRatingRefresh();
+    }
+
+    // ---------- Orders ----------
+    // Contain names and phone numbers, so they are NOT publicly listable.
+    function isValidNewOrder() {
+      let order = request.resource.data;
+      return order.keys().hasOnly([
+          'customerId', 'customerName', 'customerPhone', 'items',
+          'totalPrice', 'status', 'createdAt', 'updatedAt'
+        ]) &&
+        order.status == 'confirmed' &&
+        (order.customerId == null || (isSignedIn() && order.customerId == request.auth.uid)) &&
+        order.customerName is string && order.customerName.size() > 0 && order.customerName.size() <= 100 &&
+        order.customerPhone is string && order.customerPhone.size() <= 20 &&
+        order.items is list && order.items.size() > 0 && order.items.size() <= 50 &&
+        order.totalPrice is number && order.totalPrice > 0;
+    }
+
+    match /orders/{orderId} {
+      // Opening ONE order by its ID is allowed: order IDs are long and random, and are only
+      // shown to the customer (order confirmation page and WhatsApp message).
+      allow get: if true;
+      // Listing orders: admins see all, signed-in customers only their own
+      allow list: if isAdmin() || (isSignedIn() && resource.data.customerId == request.auth.uid);
+      // Anyone can place an order (guest checkout), but it must look like a real new order
+      allow create: if isValidNewOrder();
+      // Only admins change status or remove orders
+      allow update, delete: if isAdmin();
+    }
+
+    // ---------- Reviews ----------
+    function isValidReviewContent() {
+      let review = request.resource.data;
+      return review.rating is int && review.rating >= 1 && review.rating <= 5 &&
+        review.comment is string && review.comment.size() <= 2000;
+    }
+
+    match /reviews/{reviewId} {
+      allow read: if true;
+      allow create: if isSignedIn() &&
+        request.resource.data.userId == request.auth.uid &&
+        request.resource.data.productId is string &&
+        isValidReviewContent();
+      allow update: if isSignedIn() &&
+        resource.data.userId == request.auth.uid &&
+        !changedKeys().hasAny(['userId', 'productId']) &&
+        isValidReviewContent();
+      allow delete: if isSignedIn() &&
+        (resource.data.userId == request.auth.uid || isAdmin());
+    }
+
+    // ---------- Settings ----------
+    // Public store settings (e.g. WhatsApp number). Never put secrets here.
+    match /settings/{settingId} {
+      allow read: if true;
+      allow create, update, delete: if isAdmin();
+    }
+  }
+}

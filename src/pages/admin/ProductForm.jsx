@@ -148,7 +148,7 @@ const ProductForm = () => {
       // Upload new images
       const uploadedUrls = [];
       for (const file of newImages) {
-        toast.info(`Uploading ${file.name}...`);
+        toast.info(`Optimising & uploading ${file.name}...`);
         const url = await uploadProductImage(file, productId);
         uploadedUrls.push(url);
       }
@@ -171,8 +171,6 @@ const ProductForm = () => {
           name: c.name.trim(),
           hex: c.hex
         })) : [],
-        averageRating: 0,
-        reviewCount: 0
       };
 
       if (isEditing) {
@@ -186,6 +184,8 @@ const ProductForm = () => {
         // Create new product
         await addDoc(collection(db, 'products'), {
           ...productData,
+          averageRating: 0,
+          reviewCount: 0,
           createdAt: new Date().toISOString()
         });
         toast.success('Product created successfully!');
@@ -355,7 +355,7 @@ const ProductForm = () => {
                 <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M4 16l4.586-4.586a2 2 0 012.828 0L16 16m-2-2l1.586-1.586a2 2 0 012.828 0L20 14m-6-6h.01M6 20h12a2 2 0 002-2V6a2 2 0 00-2-2H6a2 2 0 00-2 2v12a2 2 0 002 2z" />
               </svg>
               <p className="text-stone-900 font-medium mb-1">Click to upload images</p>
-              <p className="text-sm text-stone-500">JPG, PNG or WebP (max 5MB each)</p>
+              <p className="text-sm text-stone-500">JPG, PNG or WebP (max 15MB each, automatically optimised)</p>
             </label>
           </div>
         </div>

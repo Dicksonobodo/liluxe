@@ -1,6 +1,6 @@
 import React, { useState } from 'react';
 import { useNavigate } from 'react-router-dom';
-import { collection, addDoc, doc, getDoc, updateDoc } from 'firebase/firestore';
+import { collection, addDoc, doc, runTransaction } from 'firebase/firestore';
 import { db } from '../lib/firebase';
 import { useCart } from '../hooks/useCart';
 import { useAuth } from '../hooks/useAuth';
@@ -9,8 +9,10 @@ import { Button, Input } from '../components/ui';
 import PhoneInput from '../components/PhoneInput';
 import CartItem from '../components/cart/CartItem';
 import { formatNigerianPhone, isValidNigerianPhone } from '../utils/whatsapp';
+import { useDocumentTitle } from '../hooks/useDocumentTitle';
 
 const Checkout = () => {
+  useDocumentTitle('Checkout');
   const navigate = useNavigate();
   const { cart, cartTotal, clearCart } = useCart();
   const { user } = useAuth();
@@ -89,24 +91,23 @@ const Checkout = () => {
       // Save order to Firestore
       const docRef = await addDoc(collection(db, 'orders'), orderData);
 
-      // Reduce stock for each item in the order
+      // Reduce stock for each item. A transaction re-reads the latest stock, so two
+      // orders placed at the same moment can't overwrite each other's change.
       for (const item of cart) {
         try {
           const productRef = doc(db, 'products', item.id);
-          const productSnap = await getDoc(productRef);
-          
-          if (productSnap.exists()) {
-            const product = productSnap.data();
-            
-            // Update stock for the specific size
-            const updatedSizes = product.sizes.map(s => 
-              s.size === item.selectedSize 
+          await runTransaction(db, async (transaction) => {
+            const productSnap = await transaction.get(productRef);
+            if (!productSnap.exists()) return;
+
+            const updatedSizes = (productSnap.data().sizes || []).map((s) =>
+              s.size === item.selectedSize
                 ? { ...s, stock: Math.max(0, s.stock - item.quantity) }
                 : s
             );
-            
-            await updateDoc(productRef, { sizes: updatedSizes });
-          }
+
+            transaction.update(productRef, { sizes: updatedSizes });
+          });
         } catch (stockError) {
           console.error('Error updating stock for product:', item.id, stockError);
           // Continue with other items even if one fails
@@ -223,7 +224,7 @@ Order placed on ${new Date().toLocaleString('en-NG', {
               <div className="space-y-4">
                 {cart.map((item) => (
                   <CartItem
-                    key={`${item.id}-${item.selectedSize}`}
+                    key={`${item.id}-${item.selectedSize}-${item.selectedColor || ''}`}
                     item={item}
                     compact
                   />
