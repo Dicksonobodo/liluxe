@@ -9,8 +9,7 @@ import { useDocumentTitle } from '../hooks/useDocumentTitle';
 import SizeSelector from '../components/product/SizeSelector';
 import ProductGallery from '../components/product/ProductGallery';
 import RelatedProducts from '../components/product/RelatedProducts';
-import ReviewForm from '../components/product/ReviewForm';
-import ReviewList from '../components/product/ReviewList';
+import ProductReviews from '../components/product/ProductReviews';
 import StickyActionBar from '../components/common/StickyActionBar';
 import Skeleton from '../components/ui/Skeleton';
 import { Button, useToast } from '../components/ui';
@@ -92,7 +91,6 @@ const ProductView = ({ product }) => {
   const [selectedColor, setSelectedColor] = useState('');
   const [quantity, setQuantity] = useState(1);
   const [sizeError, setSizeError] = useState('');
-  const [reviewRefresh, setReviewRefresh] = useState(0);
 
   const sizeRef = useRef(null);
   const ctaRef = useRef(null);
@@ -336,23 +334,7 @@ const ProductView = ({ product }) => {
 
       {/* Reviews */}
       <section id="reviews" className="mt-16 scroll-mt-24 border-t border-stone-200 pt-10 md:mt-20 md:pt-14">
-        <div className="grid grid-cols-1 gap-10 lg:grid-cols-2 lg:gap-12">
-          <div>
-            <h2 className="mb-6 font-serif text-2xl font-semibold md:text-3xl">
-              Customer Reviews
-              {product.reviewCount > 0 && <span className="ml-2 text-stone-400">({product.reviewCount})</span>}
-            </h2>
-            <ReviewList productId={product.id} refreshTrigger={reviewRefresh} />
-          </div>
-          <ReviewForm
-            productId={product.id}
-            onReviewSubmitted={() => {
-              setReviewRefresh((prev) => prev + 1);
-              // Reload shortly after so the new average rating shows
-              setTimeout(() => window.location.reload(), 1000);
-            }}
-          />
-        </div>
+        <ProductReviews productId={product.id} />
       </section>
 
       {/* More from this category */}
