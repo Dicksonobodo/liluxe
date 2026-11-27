@@ -75,53 +75,69 @@ function CustomerLayout() {
 function App() {
   const [initialLoading, setInitialLoading] = useState(true);
 
-  // Show loader for 1.5 seconds on initial load
+  // Keep the splash up long enough for its intro to play and the brand fonts to load,
+  // while the app mounts underneath so data starts fetching straight away.
   useEffect(() => {
-    const timer = setTimeout(() => {
-      setInitialLoading(false);
-    }, 1500);
+    let cancelled = false;
+    const minDelay = new Promise((resolve) => setTimeout(resolve, 1600));
+    const fontsReady = document.fonts?.ready ?? Promise.resolve();
+    const maxDelay = new Promise((resolve) => setTimeout(resolve, 3500));
 
-    return () => clearTimeout(timer);
+    Promise.race([Promise.all([minDelay, fontsReady]), maxDelay]).then(() => {
+      if (!cancelled) setInitialLoading(false);
+    });
+
+    return () => {
+      cancelled = true;
+    };
   }, []);
+
+  // Lock scrolling while the splash covers the page
+  useEffect(() => {
+    if (!initialLoading) return;
+    const previous = document.body.style.overflow;
+    document.body.style.overflow = 'hidden';
+    return () => {
+      document.body.style.overflow = previous;
+    };
+  }, [initialLoading]);
 
   return (
     <MotionConfig reducedMotion="user">
-      {/* Loader fades out over the app as it mounts */}
+      {/* Splash lifts away like a curtain to reveal the app underneath */}
       <AnimatePresence>{initialLoading && <PageLoader key="loader" />}</AnimatePresence>
-      {!initialLoading && (
-        <ToastProvider>
-          <AuthProvider>
-            <CartProvider>
-              <WishlistProvider>
-                <BrowserRouter>
-                  <Routes>
-                    {/* Customer Routes */}
-                    <Route path="/*" element={<CustomerLayout />} />
+      <ToastProvider>
+        <AuthProvider>
+          <CartProvider>
+            <WishlistProvider>
+              <BrowserRouter>
+                <Routes>
+                  {/* Customer Routes */}
+                  <Route path="/*" element={<CustomerLayout />} />
 
-                    {/* Admin Routes */}
-                    <Route
-                      path="/admin/*"
-                      element={
-                        <ProtectedRoute adminOnly>
-                          <AdminLayout />
-                        </ProtectedRoute>
-                      }
-                    >
-                      <Route index element={<AdminDashboard />} />
-                      <Route path="products" element={<AdminProducts />} />
-                      <Route path="products/new" element={<ProductForm />} />
-                      <Route path="products/edit/:id" element={<ProductForm />} />
-                      <Route path="orders" element={<AdminOrders />} />
-                      <Route path="reviews" element={<AdminReviews />} />
-                      <Route path="settings" element={<AdminSettings />} />
-                    </Route>
-                  </Routes>
-                </BrowserRouter>
-              </WishlistProvider>
-            </CartProvider>
-          </AuthProvider>
-        </ToastProvider>
-      )}
+                  {/* Admin Routes */}
+                  <Route
+                    path="/admin/*"
+                    element={
+                      <ProtectedRoute adminOnly>
+                        <AdminLayout />
+                      </ProtectedRoute>
+                    }
+                  >
+                    <Route index element={<AdminDashboard />} />
+                    <Route path="products" element={<AdminProducts />} />
+                    <Route path="products/new" element={<ProductForm />} />
+                    <Route path="products/edit/:id" element={<ProductForm />} />
+                    <Route path="orders" element={<AdminOrders />} />
+                    <Route path="reviews" element={<AdminReviews />} />
+                    <Route path="settings" element={<AdminSettings />} />
+                  </Route>
+                </Routes>
+              </BrowserRouter>
+            </WishlistProvider>
+          </CartProvider>
+        </AuthProvider>
+      </ToastProvider>
     </MotionConfig>
   );
 }

@@ -2,38 +2,56 @@ import React from 'react';
 import { motion } from 'framer-motion';
 import { ease } from './ui/motion';
 
+const WORD = 'LILUXE';
+const curtain = [0.76, 0, 0.24, 1];
+
 const PageLoader = () => {
   return (
     <motion.div
-      className="fixed inset-0 bg-white z-[60] flex items-center justify-center"
-      exit={{ opacity: 0, transition: { duration: 0.5, ease } }}
+      role="status"
+      aria-label="Loading LILUXE"
+      className="fixed inset-0 z-[60] flex items-center justify-center bg-white"
+      exit={{ y: '-100%', transition: { duration: 0.8, ease: curtain, delay: 0.15 } }}
     >
       <motion.div
-        className="text-center"
-        initial={{ opacity: 0, y: 8 }}
-        animate={{ opacity: 1, y: 0 }}
-        exit={{ opacity: 0, y: -12, transition: { duration: 0.4, ease } }}
-        transition={{ duration: 0.6, ease }}
+        className="flex flex-col items-center"
+        exit={{ opacity: 0, y: -24, transition: { duration: 0.35, ease } }}
       >
-        {/* Logo or Brand Name */}
-        <motion.h1
-          className="font-serif text-4xl font-semibold mb-8 text-stone-900"
-          initial={{ letterSpacing: '0.3em', opacity: 0 }}
-          animate={{ letterSpacing: '0.05em', opacity: 1 }}
-          transition={{ duration: 1, ease }}
-        >
-          LILUXE
-        </motion.h1>
-        
-        {/* Spinner */}
-        <div className="relative w-16 h-16 mx-auto mb-4">
-          <div className="absolute inset-0 border-4 border-stone-200 rounded-full"></div>
-          <div className="absolute inset-0 border-4 border-stone-900 rounded-full border-t-transparent animate-spin"></div>
+        {/* Wordmark - letters rise into view */}
+        <h1 className="flex font-serif text-5xl md:text-6xl font-semibold text-stone-900" aria-hidden="true">
+          {WORD.split('').map((letter, i) => (
+            <span key={i} className="overflow-hidden px-[0.06em]">
+              <motion.span
+                className="inline-block"
+                initial={{ y: '110%' }}
+                animate={{ y: 0 }}
+                transition={{ duration: 0.8, ease, delay: 0.1 + i * 0.06 }}
+              >
+                {letter}
+              </motion.span>
+            </span>
+          ))}
+        </h1>
+
+        {/* Progress line */}
+        <div className="relative mt-6 h-px w-32 overflow-hidden bg-stone-200">
+          <motion.span
+            className="absolute inset-0 origin-left bg-stone-900"
+            initial={{ scaleX: 0 }}
+            animate={{ scaleX: 1 }}
+            transition={{ duration: 1.1, ease: [0.65, 0, 0.35, 1], delay: 0.35 }}
+          />
         </div>
-        
-        <p className="text-sm text-stone-600 uppercase tracking-wider">
-          Loading...
-        </p>
+
+        {/* Tagline */}
+        <motion.p
+          className="mt-5 text-[10px] font-medium uppercase tracking-[0.4em] text-stone-500"
+          initial={{ opacity: 0, y: 6 }}
+          animate={{ opacity: 1, y: 0 }}
+          transition={{ duration: 0.6, ease, delay: 0.6 }}
+        >
+          Clothes · Bags · Shoes
+        </motion.p>
       </motion.div>
     </motion.div>
   );
