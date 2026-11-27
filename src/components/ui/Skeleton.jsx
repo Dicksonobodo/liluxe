@@ -4,7 +4,7 @@ const Skeleton = ({ className = '', variant = 'rectangular' }) => {
   const baseStyles = 'animate-pulse bg-stone-200';
   
   const variants = {
-    rectangular: 'rounded-none',
+    rectangular: '',
     text: 'h-4 rounded',
     circular: 'rounded-full',
   };
@@ -14,18 +14,19 @@ const Skeleton = ({ className = '', variant = 'rectangular' }) => {
 
 // Product Card Skeleton
 export const ProductCardSkeleton = () => (
-  <div className="space-y-4">
-    <Skeleton className="w-full aspect-[3/4]" />
-    <div className="space-y-2">
-      <Skeleton variant="text" className="w-3/4" />
-      <Skeleton variant="text" className="w-1/2" />
+  <div>
+    <Skeleton className="w-full aspect-[4/5] rounded-2xl" />
+    <div className="space-y-2 px-0.5 pt-3">
+      <Skeleton variant="text" className="h-2.5 w-1/3" />
+      <Skeleton variant="text" className="w-4/5" />
+      <Skeleton variant="text" className="w-1/3" />
     </div>
   </div>
 );
 
 // Product Grid Skeleton
 export const ProductGridSkeleton = ({ count = 8 }) => (
-  <div className="grid grid-cols-2 md:grid-cols-3 lg:grid-cols-4 gap-4 md:gap-6">
+  <div className="grid grid-cols-2 gap-x-3 gap-y-8 md:grid-cols-3 md:gap-x-6 md:gap-y-12 lg:grid-cols-4">
     {Array.from({ length: count }).map((_, i) => (
       <ProductCardSkeleton key={i} />
     ))}

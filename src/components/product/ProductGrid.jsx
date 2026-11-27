@@ -33,7 +33,7 @@ const ProductGrid = ({ products, loading = false }) => {
 
   return (
     <motion.div
-      className="grid grid-cols-2 md:grid-cols-3 lg:grid-cols-4 gap-4 md:gap-6"
+      className="grid grid-cols-2 gap-x-3 gap-y-8 md:grid-cols-3 md:gap-x-6 md:gap-y-12 lg:grid-cols-4"
       initial="hidden"
       whileInView="visible"
       viewport={{ once: true, margin: '-60px' }}
