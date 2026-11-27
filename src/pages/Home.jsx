@@ -98,13 +98,45 @@ const Home = () => {
             <motion.p variants={fadeUp} className="text-lg md:text-xl text-stone-600 mb-8 leading-relaxed">
               Discover timeless pieces crafted with precision and elegance for the modern individual.
             </motion.p>
-            <motion.div variants={fadeUp}>
-              <Link to="/shop">
-                <Button variant="primary" size="lg">
-                  Shop Collection
-                </Button>
+            <motion.div variants={fadeUp} className="flex flex-wrap items-center gap-x-6 gap-y-3">
+              <Link
+                to="/shop"
+                className="group inline-flex items-center gap-3 rounded-full bg-stone-900 py-2 pl-6 pr-2 text-sm font-medium text-white transition-colors hover:bg-stone-800 active:scale-[0.98]"
+              >
+                Shop now
+                <span className="flex h-8 w-8 items-center justify-center rounded-full bg-white text-stone-900 transition-transform duration-300 group-hover:translate-x-0.5 group-hover:-rotate-45">
+                  <svg className="h-4 w-4" fill="none" viewBox="0 0 24 24" stroke="currentColor" strokeWidth={2} aria-hidden="true">
+                    <path strokeLinecap="round" strokeLinejoin="round" d="M13.5 4.5 21 12m0 0-7.5 7.5M21 12H3" />
+                  </svg>
+                </span>
               </Link>
+              <a
+                href="#new-arrivals"
+                onClick={(e) => {
+                  e.preventDefault();
+                  document.getElementById('new-arrivals')?.scrollIntoView({ behavior: 'smooth' });
+                }}
+                className="text-sm font-medium text-stone-700 underline decoration-stone-300 underline-offset-[6px] transition-colors hover:text-stone-900 hover:decoration-stone-900"
+              >
+                See new arrivals
+              </a>
             </motion.div>
+
+            {/* Reassurance - only claims that are true for this store */}
+            <motion.ul variants={fadeUp} className="mt-10 flex flex-wrap gap-x-6 gap-y-2 text-xs text-stone-500">
+              <li className="flex items-center gap-2">
+                <svg className="h-4 w-4 text-stone-400" fill="none" viewBox="0 0 24 24" stroke="currentColor" strokeWidth={1.6} aria-hidden="true">
+                  <path strokeLinecap="round" strokeLinejoin="round" d="M8.625 12a.375.375 0 1 1-.75 0 .375.375 0 0 1 .75 0Zm0 0H8.25m4.125 0a.375.375 0 1 1-.75 0 .375.375 0 0 1 .75 0Zm0 0H12m4.125 0a.375.375 0 1 1-.75 0 .375.375 0 0 1 .75 0Zm0 0h-.375M21 12c0 4.556-4.03 8.25-9 8.25a9.764 9.764 0 0 1-2.555-.337A5.972 5.972 0 0 1 5.41 20.97a5.969 5.969 0 0 1-.474-.065 4.48 4.48 0 0 0 .978-2.025c.09-.457-.133-.901-.467-1.226C3.93 16.178 3 14.189 3 12c0-4.556 4.03-8.25 9-8.25s9 3.694 9 8.25Z" />
+                </svg>
+                Orders confirmed on WhatsApp
+              </li>
+              <li className="flex items-center gap-2">
+                <svg className="h-4 w-4 text-stone-400" fill="none" viewBox="0 0 24 24" stroke="currentColor" strokeWidth={1.6} aria-hidden="true">
+                  <path strokeLinecap="round" strokeLinejoin="round" d="M8.25 18.75a1.5 1.5 0 0 1-3 0m3 0a1.5 1.5 0 0 0-3 0m3 0h6m-9 0H3.375a1.125 1.125 0 0 1-1.125-1.125V14.25m17.25 4.5a1.5 1.5 0 0 1-3 0m3 0a1.5 1.5 0 0 0-3 0m3 0h1.125c.621 0 1.129-.504 1.09-1.124a17.902 17.902 0 0 0-3.213-9.193 2.056 2.056 0 0 0-1.58-.86H14.25M16.5 18.75h-2.25m0-11.177v-.958c0-.568-.422-1.048-.987-1.106a48.554 48.554 0 0 0-10.026 0 1.106 1.106 0 0 0-.987 1.106v7.635m12-6.677v6.677m0 4.5v-4.5m0 0h-12" />
+                </svg>
+                <Link to="/track-order" className="hover:text-stone-900 hover:underline underline-offset-4">Track every order</Link>
+              </li>
+            </motion.ul>
           </motion.div>
         </div>
       </section>
@@ -138,7 +170,7 @@ const Home = () => {
       </section>
 
       {/* New Arrivals Section */}
-      <section className="bg-stone-50 py-16 md:py-24">
+      <section id="new-arrivals" className="scroll-mt-20 bg-stone-50 py-16 md:py-24">
         <div className="max-w-screen-xl mx-auto px-4 md:px-6">
           <Reveal className="flex items-center justify-between mb-8 md:mb-12">
             <div>
